@@ -97,8 +97,10 @@ export function MessageBubble({
   showSenderName: boolean;
   senderAvatarUrl: string | null;
   onReply: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  /** Left out: no Edit (a thread that can't be edited, e.g. a social page's messages). */
+  onEdit?: () => void;
+  /** Left out: no Delete. */
+  onDelete?: () => void;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const press = useRef<{ timer: number; x: number; y: number } | null>(null);
@@ -119,8 +121,8 @@ export function MessageBubble({
     : [
         { label: "Reply", onSelect: onReply },
         ...(message.body ? [{ label: "Copy text", onSelect: () => void navigator.clipboard?.writeText(message.body) }] : []),
-        ...(mine && message.kind === "text" ? [{ label: "Edit", onSelect: onEdit }] : []),
-        ...(mine ? [{ label: "Delete", onSelect: onDelete, danger: true, confirm: "Delete this message for everyone?" }] : []),
+        ...(mine && message.kind === "text" && onEdit ? [{ label: "Edit", onSelect: onEdit }] : []),
+        ...(mine && onDelete ? [{ label: "Delete", onSelect: onDelete, danger: true, confirm: "Delete this message for everyone?" }] : []),
       ];
 
   function openMenu(e: React.MouseEvent<HTMLDivElement>) {
