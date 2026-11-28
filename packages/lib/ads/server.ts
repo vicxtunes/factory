@@ -108,9 +108,16 @@ export interface AdAccountChoice {
 export async function adAccountChoices(): Promise<AdAccountChoice[]> {
   const { zernioProfileId } = await adsSettings();
   if (!zernioProfileId) return [];
-  const { accounts } = await call<{ accounts: { _id: string; platform: string; displayName?: string; username?: string }[] }>("GET", `/accounts?profileId=${encodeURIComponent(zernioProfileId)}&limit=50`);
+  type Acc = { _id: string; platform: string; displayName?: string; username?: string };
+  // Aming's ads profile, and any Meta ads login in Aming's Zernio (the boss may connect it in Zernio's own dashboard, 2026-11-28).
+  const [own, ads] = await Promise.all([
+    call<{ accounts: Acc[] }>("GET", `/accounts?profileId=${encodeURIComponent(zernioProfileId)}&limit=50`),
+    call<{ accounts: Acc[] }>("GET", `/accounts?category=ads&platform=metaads&limit=50`).catch(() => ({ accounts: [] as Acc[] })),
+  ]);
+  const seen = new Set<string>();
+  const accounts = [...(own.accounts ?? []), ...(ads.accounts ?? [])].filter((a) => !seen.has(a._id) && !!seen.add(a._id));
   const out: AdAccountChoice[] = [];
-  for (const a of (accounts ?? []).filter((x) => x.platform === "facebook" || x.platform === "metaads")) {
+  for (const a of accounts.filter((x) => x.platform === "facebook" || x.platform === "metaads")) {
     try {
       const r = await call<{ accounts: { id: string; name: string; currency: string; selectable?: boolean; unusableReason?: string | null }[] }>("GET", `/ads/accounts?accountId=${encodeURIComponent(a._id)}`);
       for (const acc of r.accounts ?? []) {
