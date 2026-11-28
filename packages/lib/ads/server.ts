@@ -367,13 +367,18 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
 
   const link = adLink(slug, input.serviceSlug, row.id);
   try {
-    const r = await call<{ ad: { _id: string; platformCampaignId?: string; reviewStatus?: string } }>(
+    const r = await call<{ ad?: { _id?: string; platformCampaignId?: string }; ads?: { _id?: string; platformCampaignId?: string }[] }>(
       "POST",
       "/ads/create",
       metaAd(link),
       { "Idempotency-Key": `ad-${row.id}` },
     );
-    await db().from("studio_ads").update({ status: "in_review", zernio_ad_id: r.ad._id, campaign_id: r.ad.platformCampaignId ?? null }).eq("id", row.id);
+    // Zernio answers { ad } or { ads: [...] }; the first live ads (2026-11-28) came back without the id we read, so
+    // Aming never followed them: take whichever shape came, else find the ad by its name.
+    const made = r.ad ?? r.ads?.[0];
+    const zernioId = made?._id ?? (await findMetaAd(s.zernioAccountId!, metaAd(link).name));
+    if (!zernioId) console.error("ads: Meta took the ad but no id came back:", row.id, JSON.stringify(r).slice(0, 500));
+    await db().from("studio_ads").update({ status: "in_review", zernio_ad_id: zernioId, campaign_id: made?.platformCampaignId ?? null }).eq("id", row.id);
     return row.id;
   } catch (err) {
     console.error("ads: Meta refused the ad:", row.id, err);
@@ -513,6 +518,14 @@ export async function stopAd(studio: Studio, adId: unknown): Promise<void> {
 
 // ── Every few minutes ─────────────────────────────────────────────────────
 
+/** The Zernio id of Aming's newest ad with this name (made in the last day), or null. */
+async function findMetaAd(accountId: string, name: string): Promise<string | null> {
+  const r = await call<{ ads?: { _id: string; name?: string; createdAt?: string }[] }>("GET", `/ads?accountId=${encodeURIComponent(accountId)}&limit=50`).catch(() => null);
+  const day = Date.now() - 86_400_000;
+  const hit = (r?.ads ?? []).filter((a) => a.name === name && (!a.createdAt || new Date(a.createdAt).getTime() > day)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  return hit?._id ?? null;
+}
+
 type ZAd = { status?: string; reviewStatus?: string | null; metrics?: { spend?: number | string; impressions?: number | string; reach?: number | string; clicks?: number | string } };
 
 /** Meta's state of the ad, in our words. */
@@ -557,6 +570,16 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date): Pro
   }
   let status = ad.status;
   let spend = Number(ad.spend);
+  if (!ad.zernio_ad_id && s.zernioAccountId) {
+    const studioName = (await studios.get(ad.tenant_id))?.name ?? "";
+    const found = await findMetaAd(s.zernioAccountId, `${studioName} · ${ad.title}`.slice(0, 200));
+    if (found) {
+      ad.zernio_ad_id = found;
+      await db().from("studio_ads").update({ zernio_ad_id: found }).eq("id", ad.id);
+      // Stopped or paused here while Aming couldn't reach it: Meta stops too.
+      if (ad.status === "stopped" || ad.status === "paused") await setMetaStatus(found, "paused").catch(() => {});
+    }
+  }
   if (ad.zernio_ad_id) {
     const r = await call<{ ad?: ZAd } & ZAd>("GET", `/ads/${encodeURIComponent(ad.zernio_ad_id)}`);
     const z = r.ad ?? r;
