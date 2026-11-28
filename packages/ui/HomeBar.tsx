@@ -32,6 +32,7 @@ import {
   WorkersIcon,
 } from "./icons";
 import { ChatIcon } from "@repo/ui/chat/icons";
+import { Ellipsis, LogOut } from "lucide-react";
 import { useCloseOnBack } from "@repo/ui/navigation/back";
 import { forgetTransfers } from "./transfers/store";
 
@@ -96,25 +97,11 @@ export interface HomeBarLink {
 }
 
 function MoreIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <circle cx="5.5" cy="12" r="1.75" />
-      <circle cx="12" cy="12" r="1.75" />
-      <circle cx="18.5" cy="12" r="1.75" />
-    </svg>
-  );
+  return <Ellipsis className={className} strokeWidth={2} aria-hidden />;
 }
 
 function LogoutIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className={className}>
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M18 12H9m9 0-3-3m3 3-3 3"
-      />
-    </svg>
-  );
+  return <LogOut className={className} strokeWidth={1.6} aria-hidden />;
 }
 
 // One slot's visual: the icon centred inside a circle, caption underneath.
