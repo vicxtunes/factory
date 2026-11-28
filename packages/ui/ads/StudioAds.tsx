@@ -11,6 +11,7 @@ import { StatusGlowBadge } from "@repo/ui/StatusGlowBadge";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
+import { toast } from "@repo/ui/Toaster";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
 import type { ProductionStatus } from "@repo/lib/types";
@@ -36,15 +37,12 @@ const BADGE: Record<AdStatus, { status: ProductionStatus; late: boolean }> = {
 
 type Info = { ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean };
 
-export function StudioAds() {
-  const [info, setInfo] = useState<Info | null>(null);
+export function StudioAds({ initial }: { initial: Info }) {
+  const [info, setInfo] = useState<Info | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => myAds().then((res) => (res.ok ? setInfo(res.data!) : setError(res.error))), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   if (error) return <p className="py-10 text-center text-sm text-muted">{error}</p>;
   const ads = info?.ads ?? [];
@@ -104,7 +102,7 @@ export function StudioAds() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {ads.map((a) => (
-            <AdCard key={a.id} ad={a} onChanged={load} onError={setError} />
+            <AdCard key={a.id} ad={a} onChanged={load} />
           ))}
         </ul>
       )}
@@ -115,6 +113,8 @@ export function StudioAds() {
           onClose={() => setCreating(false)}
           onStarted={() => {
             setCreating(false);
+            if (info.practice) toast.success("Practice ad started", { description: "Open its link, message your page, and watch the lead appear here." });
+            else toast.success("Ad sent to Facebook", { description: "Meta reviews it, usually within a few hours. We'll tell you when it's live." });
             void load();
           }}
         />
@@ -131,14 +131,13 @@ function ugxShort(n: number): string {
   return `UGX ${v.toLocaleString("en-UG")}`;
 }
 
-function AdCard({ ad, onChanged, onError }: { ad: StudioAd; onChanged: () => void; onError: (e: string) => void }) {
+function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
-  const act = async (run: () => Promise<{ ok: boolean; error?: string }>) => {
+  const act = async (run: () => Promise<{ ok: boolean; error?: string }>, done: string, description?: string) => {
     setBusy(true);
     const res = await run();
     setBusy(false);
-    if (!res.ok) onError(res.error ?? "It couldn't be done.");
-    else onChanged();
+    if (toast.result(res, done, description ? { description } : undefined)) onChanged();
   };
   const live = isLive(ad.status);
   const figures: [string, number, (p: { className?: string }) => React.ReactNode][] = [
@@ -198,17 +197,17 @@ function AdCard({ ad, onChanged, onError }: { ad: StudioAd; onChanged: () => voi
               </a>
             ) : null}
             {ad.status === "paused" ? (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => pauseAd(ad.id, false))}>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => pauseAd(ad.id, false), "Ad running again")}>
                 <Play className="size-3.5" />
                 Resume
               </Button>
             ) : ad.status === "running" || ad.status === "in_review" ? (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => pauseAd(ad.id, true))}>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => pauseAd(ad.id, true), "Ad paused", "It stops showing until you resume it.")}>
                 <Pause className="size-3.5" />
                 Pause
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" className="ml-auto text-error-600 hover:text-error-700" disabled={busy} onClick={() => act(() => stopAd(ad.id))}>
+            <Button variant="ghost" size="sm" className="ml-auto text-error-600 hover:text-error-700" disabled={busy} onClick={() => act(() => stopAd(ad.id), "Ad stopped", ad.practice ? undefined : "What isn't spent comes back to your Aming card in a few hours.")}>
               <Stop className="size-3.5" />
               Stop
             </Button>

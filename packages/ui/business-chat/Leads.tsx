@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { formatListTime } from "@repo/ui/chat/format";
 import { Button } from "@repo/ui/Button";
@@ -10,6 +10,7 @@ import { Chat, CheckCircle, Globe, Megaphone, Phone, Plus, Sparkle, UserIcon, Wa
 import { StatCard } from "@repo/ui/StatCard";
 import { Avatar } from "@repo/ui/profile/Avatar";
 import { Tabs } from "@repo/ui/Tabs";
+import { toast } from "@repo/ui/Toaster";
 import { bizBuyCredits, bizCredits, bizLeads, bizSetLeadAssistant, bizSetLeadLost } from "@repo/lib/business-messages/actions";
 import { LEAD_STATUSES, type LeadRow, type LeadStatus } from "@repo/lib/business-messages/core";
 
@@ -35,11 +36,11 @@ export function LeadPill({ status }: { status: LeadStatus }) {
 type Tab = "all" | LeadStatus;
 type Credits = { balance: number; usedThisMonth: number; packs: readonly number[]; canBuy: boolean };
 
-export function Leads() {
-  const [leads, setLeads] = useState<LeadRow[] | null>(null);
-  const [currency, setCurrency] = useState("UGX");
-  const [assistant, setAssistant] = useState(true);
-  const [credits, setCredits] = useState<Credits | null>(null);
+export function Leads({ initial }: { initial: { leads: LeadRow[]; assistant: boolean; currency: string; credits: Credits } }) {
+  const [leads, setLeads] = useState<LeadRow[] | null>(initial.leads);
+  const [currency, setCurrency] = useState(initial.currency);
+  const [assistant, setAssistant] = useState(initial.assistant);
+  const [credits, setCredits] = useState<Credits | null>(initial.credits);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
@@ -57,9 +58,6 @@ export function Leads() {
       ]),
     [],
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   if (error) return <p className="py-10 text-center text-sm text-error-600">{error}</p>;
 
@@ -85,14 +83,13 @@ export function Leads() {
     const res = await bizSetLeadAssistant(next);
     if (!res.ok) {
       setAssistant(!next);
-      setError(res.error);
-    }
+      toast.error(res.error);
+    } else toast.success(next ? "Alexis is selling for you" : "Alexis is off", { description: next ? "She answers new messages at once." : "You'll answer leads yourself." });
   }
 
   async function setLost(l: LeadRow, lost: boolean) {
     const res = await bizSetLeadLost(l.id, lost);
-    if (!res.ok) return setError(res.error);
-    void load();
+    if (toast.result(res, lost ? `${l.name} marked as lost` : `${l.name} reopened`)) void load();
   }
 
   return (
@@ -241,8 +238,9 @@ export function Leads() {
         <BuyCredits
           packs={credits.packs}
           onClose={() => setBuying(false)}
-          onBought={() => {
+          onBought={(amount) => {
             setBuying(false);
+            toast.success(`UGX ${amount.toLocaleString("en-UG")} credits added`, { description: "Paid from your Aming card." });
             void load();
           }}
         />
@@ -259,7 +257,7 @@ function moneyShortOf(currency: string, n: number): string {
   return `${currency} ${v.toLocaleString("en-UG")}`;
 }
 
-function BuyCredits({ packs, onClose, onBought }: { packs: readonly number[]; onClose: () => void; onBought: () => void }) {
+function BuyCredits({ packs, onClose, onBought }: { packs: readonly number[]; onClose: () => void; onBought: (amount: number) => void }) {
   const [pick, setPick] = useState<number>(packs[1] ?? packs[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +267,7 @@ function BuyCredits({ packs, onClose, onBought }: { packs: readonly number[]; on
     const res = await bizBuyCredits(pick);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    onBought();
+    onBought(pick);
   }
   return (
     <FormSheet open onClose={onClose} title="Add Alexis credits">

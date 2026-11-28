@@ -11,12 +11,13 @@ export function StatCard({
   value: number | string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-5 shadow-theme-xs">
+    // On a phone two sit side by side: smaller number and icon, and the label may take two lines rather than be cut.
+    <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-3.5 shadow-theme-xs sm:gap-3 sm:p-5">
       <div className="min-w-0">
-        <p className="text-4xl font-extrabold tnum">{value}</p>
-        <p className="mt-1 truncate text-sm text-muted">{label}</p>
+        <p className="text-2xl leading-tight font-extrabold whitespace-nowrap tnum sm:text-3xl lg:text-4xl">{value}</p>
+        <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted sm:text-sm">{label}</p>
       </div>
-      <div className="shrink-0 text-gray-400 dark:text-gray-500">{icon}</div>
+      <div className="shrink-0 self-start text-gray-400 sm:self-center dark:text-gray-500 [&_svg]:size-5 sm:[&_svg]:size-9">{icon}</div>
     </div>
   );
 }

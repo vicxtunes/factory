@@ -17,6 +17,7 @@ import { createClient } from "@repo/lib/supabase/browser";
 import { LeadPill } from "./Leads";
 import { SendDocument } from "./SendDocument";
 import { Sparkle, UserIcon } from "@repo/ui/social/editor/icons";
+import { toast } from "@repo/ui/Toaster";
 import { bizSetAssistantPaused } from "@repo/lib/business-messages/actions";
 
 // Business messages (packages/lib/business-messages), WhatsApp-style, for both
@@ -578,7 +579,7 @@ function HandOver({ chatId, paused, onChanged }: { chatId: string; paused: boole
     setBusy(true);
     const res = await bizSetAssistantPaused(chatId, !paused);
     setBusy(false);
-    if (res.ok) onChanged();
+    if (toast.result(res, paused ? "Alexis is back on this chat" : "You're handling this chat", paused ? undefined : { description: "Alexis stays quiet here until you hand it back." })) onChanged();
   }
   return (
     <div className={`flex items-center gap-2 border-b border-border px-3 py-2 text-xs ${paused ? "bg-gray-50 dark:bg-white/5" : "bg-brand-25 dark:bg-brand-500/10"}`}>

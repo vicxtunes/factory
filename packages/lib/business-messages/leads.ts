@@ -199,6 +199,13 @@ export async function listLeads(v: Viewer & { side: "business" }): Promise<LeadR
   });
 }
 
+/** What My Business → Leads shows first: the leads, the assistant switch, the currency, and the credits. */
+export async function leadsPageData(v: Viewer & { side: "business" }): Promise<{ leads: LeadRow[]; assistant: boolean; currency: string; credits: { balance: number; usedThisMonth: number; packs: readonly number[]; canBuy: boolean } }> {
+  const { creditSummary, CREDIT_PACKS } = await import("./credits");
+  const [rows, assistant, summary] = await Promise.all([listLeads(v), leadAssistantOn(v.studio.id), creditSummary(v.studio.id)]);
+  return { leads: rows, assistant, currency: studioScope(v.studio).currency, credits: { balance: summary.balance, usedThisMonth: summary.usedThisMonth, packs: CREDIT_PACKS, canBuy: v.studio.ownerClientId === v.clientId } };
+}
+
 /** The business marks a lead lost, or takes it back. */
 export async function setLeadLost(v: Viewer & { side: "business" }, leadId: unknown, lost: boolean): Promise<void> {
   if (typeof leadId !== "string" || !/^[0-9a-f-]{36}$/.test(leadId)) throw new BizChatError("That lead isn't here.");

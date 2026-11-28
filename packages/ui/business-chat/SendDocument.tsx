@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { FormSheet } from "@repo/ui/FormSheet";
 import { FileText, Plus, Receipt } from "@repo/ui/social/editor/icons";
+import { toast } from "@repo/ui/Toaster";
 import { bizDocuments, bizSendDocument } from "@repo/lib/business-messages/actions";
 import type { ChatDocument } from "@repo/lib/business-messages/core";
 
@@ -40,6 +41,7 @@ function Picker({ chatId, onClose, onSent }: { chatId: string; onClose: () => vo
     const res = await bizSendDocument(chatId, d.kind, d.id);
     setSending(null);
     if (!res.ok) return setError(res.error);
+    toast.success(`${d.kind === "quotation" ? "Quotation" : "Invoice"} ${d.number} sent`, { description: "Its link is in the chat." });
     onSent();
     onClose();
   }
