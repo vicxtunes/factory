@@ -167,7 +167,19 @@ const PRACTICE_TOWNS = ["Kampala", "Entebbe", "Wakiso", "Mukono", "Jinja", "Mbar
 const PRACTICE_INTERESTS = ["Weddings", "Engagement", "Bride", "Wedding photography", "Parenting", "Babies", "Birthday", "Graduation", "Fashion", "Photography", "Events", "Introduction ceremony", "Family", "Travel", "Business"];
 const practiceFind = (list: string[], q: string) => list.filter((n) => n.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 10);
 
-/** Towns (Meta's keys) for "Who sees it". */
+/** Ugandan towns as pins (Meta refuses city targeting in Uganda, 2026-11-28): centre and how far around it. */
+const UG_TOWNS: Record<string, [number, number]> = {
+  Kampala: [0.3476, 32.5825], Kira: [0.3972, 32.6389], Nansana: [0.3639, 32.5286], Wakiso: [0.4044, 32.4594], Entebbe: [0.0512, 32.4637],
+  Mukono: [0.3533, 32.7553], Lugazi: [0.3688, 32.9409], Jinja: [0.4244, 33.2042], Iganga: [0.6092, 33.4686], Mbale: [1.0827, 34.175],
+  Tororo: [0.6928, 34.1806], Busia: [0.4544, 34.0758], Soroti: [1.7146, 33.6111], Lira: [2.2499, 32.8999], Gulu: [2.7724, 32.2881],
+  Kitgum: [3.2783, 32.8867], Arua: [3.0201, 30.9111], Moroto: [2.5345, 34.6664], Masindi: [1.6744, 31.715], Hoima: [1.4331, 31.3524],
+  "Fort Portal": [0.671, 30.275], Kasese: [0.1833, 30.0833], Mubende: [0.5578, 31.395], Mityana: [0.4175, 32.0228], Masaka: [-0.3338, 31.7341],
+  Mbarara: [-0.6072, 30.6545], Bushenyi: [-0.5853, 30.2114], Ntungamo: [-0.8794, 30.2642], Kabale: [-1.2486, 29.9899],
+};
+const PIN_KM = 20;
+const pinOf = (town: string): AdPlace => ({ key: `pin:${town}`, name: `${town}, Uganda`, type: "pin" });
+
+/** Places for "Who sees it": Ugandan towns (pins), Meta's regions and countries, cities outside Uganda. */
 export async function searchPlaces(q: string): Promise<AdPlace[]> {
   const s = await adsSettings();
   if (q.trim().length < 2) return [];
@@ -176,7 +188,7 @@ export async function searchPlaces(q: string): Promise<AdPlace[]> {
   // in the country", 2026-11-28), so Ugandan cities are left out and its districts (regions) used.
   const p = new URLSearchParams({ accountId: s.zernioAccountId, q: q.trim().slice(0, 60), dimension: "geo", geoType: "all", countryCode: "UG" });
   const r = await call<{ results: { id: string; name: string; type?: string; path?: string[]; countryCode?: string }[] }>("GET", `/ads/targeting/search?${p}`);
-  const places: AdPlace[] = [];
+  const places: AdPlace[] = practiceFind(Object.keys(UG_TOWNS), q).map(pinOf);
   for (const x of r.results ?? []) {
     const type = x.type === "country" || x.type === "region" ? x.type : x.type === "city" ? "city" : null;
     if (!type || (type === "city" && (x.countryCode ?? "UG").toUpperCase() === "UG")) continue;
@@ -217,10 +229,14 @@ const adLink = (slug: string, serviceSlug: string | null, adId: string) => clien
 function geoTargeting(places: AdPlace[]) {
   const countries = places.filter((p) => p.type === "country").map((p) => p.key);
   const inside = (p: AdPlace) => countries.some((c) => p.name.endsWith(c === "UG" ? "Uganda" : `, ${c}`));
+  const pins = places.filter((p) => p.type === "pin" && !inside(p)).flatMap((p) => {
+    const at = UG_TOWNS[p.key.slice(4)];
+    return at ? [{ latitude: at[0], longitude: at[1], radius: PIN_KM, distanceUnit: "kilometer", name: p.key.slice(4) }] : [];
+  });
   const regions = places.filter((p) => p.type === "region" && !inside(p)).map((p) => ({ key: p.key }));
   const cities = places.filter((p) => p.type === "city" && !inside(p)).map((p) => ({ key: p.key }));
-  if (!countries.length && !regions.length && !cities.length) throw new AdsError("Pick the towns again: Meta needs places from its new list.");
-  return { ...(countries.length ? { countries } : {}), ...(regions.length ? { regions } : {}), ...(cities.length ? { cities } : {}) };
+  if (!countries.length && !regions.length && !cities.length && !pins.length) throw new AdsError("Pick the towns again: Meta needs places from its new list.");
+  return { ...(countries.length ? { countries } : {}), ...(regions.length ? { regions } : {}), ...(cities.length ? { cities } : {}), ...(pins.length ? { customLocations: pins } : {}) };
 }
 
 export interface NewAd {
@@ -273,6 +289,37 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   const price = adPrice(daily, days, s.feePercent);
   const startsAt = new Date(Date.now() + (practice ? 0 : 10 * 60_000));
   const endsAt = new Date(startsAt.getTime() + days * 86_400_000);
+  const rate = practice ? 0 : await ugxPerUsd();
+  const metaAd = (link: string) => ({
+    accountId: s.zernioAccountId,
+    adAccountId: s.adAccountId,
+    name: `${studio.name} · ${title}`.slice(0, 200),
+    goal: "traffic",
+    budgetAmount: fromShillings(price.budget, s.currency, rate),
+    budgetType: "lifetime",
+    startDate: startsAt.toISOString(),
+    endDate: endsAt.toISOString(),
+    headline: title,
+    body,
+    imageUrl: photo.largeUrl,
+    callToAction: "LEARN_MORE",
+    linkUrl: link,
+    ...geoTargeting(input.places.slice(0, 10)),
+    ageMin: input.ageMin,
+    ageMax: input.ageMax,
+    gender: input.gender,
+    ...(input.interests.length ? { interests: input.interests.slice(0, 10) } : {}),
+    status: "ACTIVE",
+  });
+  // Meta checks the whole ad first (nothing created, nothing spent): a refusal costs the owner nothing.
+  if (!practice) {
+    try {
+      await call("POST", "/ads/create", { ...metaAd(adLink(slug, input.serviceSlug, "check")), validateOnly: true });
+    } catch (err) {
+      console.error("ads: Meta's check refused the ad:", studio.id, err);
+      throw new AdsError(`Meta won't take this ad${err instanceof Error && !err.message.startsWith("Zernio") ? `: ${err.message}` : ""}. Nothing was taken from your card.`);
+    }
+  }
   const { data: row, error } = await db()
     .from("studio_ads")
     .insert({
@@ -313,31 +360,10 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
 
   const link = adLink(slug, input.serviceSlug, row.id);
   try {
-    const rate = await ugxPerUsd();
     const r = await call<{ ad: { _id: string; platformCampaignId?: string; reviewStatus?: string } }>(
       "POST",
       "/ads/create",
-      {
-        accountId: s.zernioAccountId,
-        adAccountId: s.adAccountId,
-        name: `${studio.name} · ${title}`.slice(0, 200),
-        goal: "traffic",
-        budgetAmount: fromShillings(price.budget, s.currency, rate),
-        budgetType: "lifetime",
-        startDate: startsAt.toISOString(),
-        endDate: endsAt.toISOString(),
-        headline: title,
-        body,
-        imageUrl: photo.largeUrl,
-        callToAction: "LEARN_MORE",
-        linkUrl: link,
-        ...geoTargeting(input.places.slice(0, 10)),
-        ageMin: input.ageMin,
-        ageMax: input.ageMax,
-        gender: input.gender,
-        ...(input.interests.length ? { interests: input.interests.slice(0, 10) } : {}),
-        status: "ACTIVE",
-      },
+      metaAd(link),
       { "Idempotency-Key": `ad-${row.id}` },
     );
     await db().from("studio_ads").update({ status: "in_review", zernio_ad_id: r.ad._id, campaign_id: r.ad.platformCampaignId ?? null }).eq("id", row.id);
