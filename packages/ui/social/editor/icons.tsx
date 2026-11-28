@@ -59,3 +59,6 @@ export const CheckCircle = (p: P) => <I {...p}><circle cx="12" cy="12" r="9" /><
 export const Eye = (p: P) => <I {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></I>;
 export const Pointer = (p: P) => <I {...p}><path d="m4 4 7 17 2.5-7.5L21 11 4 4Z" /></I>;
 export const Calendar = (p: P) => <I {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></I>;
+export const XCircle = (p: P) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></I>;
+export const InfoCircle = (p: P) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></I>;
+export const AlertTriangle = (p: P) => <I {...p}><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" /></I>;

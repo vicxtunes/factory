@@ -558,6 +558,14 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date): Pro
   );
 }
 
+/** What My Business → Ads shows: the business's ads, whether it may start them (the owner pays), and practice or real. */
+export async function adsPageData(c: { studio: Studio; access: { owner: boolean } }): Promise<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean }> {
+  const { amingCardBalance } = await import("@repo/lib/wallet/studio");
+  const owner = c.access.owner;
+  const [s, list, balance, on] = await Promise.all([adsSettings(), listAds(c.studio), owner ? amingCardBalance(c.studio.ownerClientId) : Promise.resolve(null), adsOn(c.studio.id)]);
+  return { ads: list, canStart: owner, balance, feePercent: s.feePercent, minDaily: s.minDailyUgx, pageName: s.pageName, practice: !on };
+}
+
 /** Every business's ads, newest first, for the boss (Dashboard → Ads). */
 export async function allAds(): Promise<(Pick<StudioAd, "id" | "title" | "status" | "budget" | "spend" | "fee" | "practice" | "leads" | "booked" | "startsAt" | "endsAt" | "refunded"> & { business: string; tenantId: string })[]> {
   const { data, error } = await db().from("studio_ads").select("*, tenants(name)").order("created_at", { ascending: false }).limit(300).returns<(AdRow & { tenants: { name: string } | null })[]>();

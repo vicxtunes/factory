@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@repo/ui/Button";
 import { Field, TextInput } from "@repo/ui/Field";
 import { CheckCircle, Megaphone } from "@repo/ui/social/editor/icons";
+import { toast } from "@repo/ui/Toaster";
 import { amingAdAccounts, chooseAdAccount, connectAmingAds, saveAdRules } from "@repo/lib/ads/actions";
 import type { AdAccountChoice, AdsSettings } from "@repo/lib/ads/server";
 
@@ -23,7 +24,6 @@ export function AdsSetup({ settings, summary }: { settings: AdsSettings; summary
   const [min, setMin] = useState(String(settings.minDailyUgx));
   const [stop, setStop] = useState(String(settings.autoStopUgx));
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   async function connect() {
     setBusy("connect");
@@ -31,7 +31,7 @@ export function AdsSetup({ settings, summary }: { settings: AdsSettings; summary
     if (res.ok) window.location.href = res.data!;
     else {
       setBusy(null);
-      setMessage(res.error);
+      toast.error("Couldn't connect Facebook", { description: res.error, duration: 0 });
     }
   }
 
@@ -40,14 +40,14 @@ export function AdsSetup({ settings, summary }: { settings: AdsSettings; summary
     const res = await amingAdAccounts();
     setBusy(null);
     if (res.ok) setChoices(res.data!);
-    else setMessage(res.error);
+    else toast.error(res.error);
   }
 
   async function pick(c: AdAccountChoice) {
     setBusy(c.adAccountId);
     const res = await chooseAdAccount({ zernioAccountId: c.zernioAccountId, adAccountId: c.adAccountId });
     setBusy(null);
-    setMessage(res.ok ? "Ad account saved." : res.error);
+    toast.result(res, "Ad account saved", { description: "Tick 'Businesses can start ads' and save to switch ads on." });
     if (res.ok) {
       setChoices(null);
       router.refresh();
@@ -58,7 +58,7 @@ export function AdsSetup({ settings, summary }: { settings: AdsSettings; summary
     setBusy("save");
     const res = await saveAdRules({ enabled, feePercent: Number(fee), minDailyUgx: Number(min), autoStopUgx: Number(stop) });
     setBusy(null);
-    setMessage(res.ok ? "Saved." : res.error);
+    toast.result(res, enabled ? "Ads are on" : "Saved", enabled ? { description: "Businesses with Social Media can start real ads now." } : undefined);
     if (res.ok) router.refresh();
   }
 
@@ -151,7 +151,6 @@ export function AdsSetup({ settings, summary }: { settings: AdsSettings; summary
       <Button className="min-h-10 font-semibold" loading={busy === "save"} onClick={save}>
         Save
       </Button>
-      {message ? <p className="text-sm text-muted">{message}</p> : null}
     </div>
   );
 }

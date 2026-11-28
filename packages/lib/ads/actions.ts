@@ -8,7 +8,6 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { getDashboardSession } from "@repo/lib/auth/session";
-import { amingCardBalance } from "@repo/lib/wallet/studio";
 import { type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
 import { studioOfCaller } from "@repo/lib/studios/server";
@@ -26,21 +25,7 @@ async function business() {
 }
 
 export async function myAds(): Promise<Result<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean }>> {
-  return runAction("ads", async () => {
-    const c = await business();
-    const s = await ads.adsSettings();
-    const owner = c.access.owner;
-    return {
-      ads: await ads.listAds(c.studio),
-      canStart: owner,
-      balance: owner ? await amingCardBalance(c.studio.ownerClientId) : null,
-      feePercent: s.feePercent,
-      minDaily: s.minDailyUgx,
-      pageName: s.pageName,
-      // Until Aming's ad account is connected, new ads are practice ones.
-      practice: !(await ads.adsOn(c.studio.id)),
-    };
-  });
+  return runAction("ads", async () => ads.adsPageData(await business()));
 }
 
 export async function adPhotoChoices(): Promise<Result<Awaited<ReturnType<typeof ads.adPhotos>>>> {

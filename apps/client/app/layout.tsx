@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Geist_Mono, Outfit } from "next/font/google";
 import { SerwistProvider } from "@serwist/turbopack/react";
+import { Toaster } from "@repo/ui/Toaster";
 import { OfflineBanner } from "@repo/ui/pwa/OfflineBanner";
 import { ReleaseWatch } from "@repo/ui/pwa/ReleaseWatch";
 import { TransferTray } from "@repo/ui/transfers/TransferTray";
@@ -99,6 +100,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <OfflineBanner showBanner={false} />
           <TransferTray />
           <ReleaseWatch />
+          <Toaster />
           <Alexis actions={{ confirm: confirmAlexis, cancel: cancelAlexis, uploaded: uploadedAlexis }} pages={ALEXIS_PAGES} />
           <NavigationProgress />
           <BackHistory />
