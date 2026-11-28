@@ -23,8 +23,8 @@ export const isLive = (s: AdStatus) => s === "starting" || s === "in_review" || 
 export interface AdPlace {
   key: string;
   name: string;
-  /** Meta's kind of place: each goes in its own field. Uganda has no city targeting on Meta, so its towns are regions (districts). */
-  type?: "country" | "region" | "city";
+  /** Meta's kind of place: each goes in its own field. Meta has no city targeting in Uganda, so its towns are pins (a radius around the town). */
+  type?: "country" | "region" | "city" | "pin";
 }
 
 export interface AdInterest {
