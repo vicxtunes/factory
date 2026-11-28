@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button } from "../Button";
+import { clearDownloads, downloadLabel, retryDownloads } from "./downloads";
 import { clearUploads, dismissZip, restoreUploads, retryUploads, useTransfers, type UploadJob } from "./store";
 
 const LABEL: Record<UploadJob["state"], string> = { waiting: "Waiting", uploading: "", done: "Uploaded", failed: "Not uploaded", paused: "Not finished" };
 
-// Every upload and zip going on in the background (./store.ts), on every
+// Every upload, download and zip going on in the background (./store.ts), on every
 // page: a card at the bottom right on a computer, a strip above the bottom
 // bar on a phone. It opens to the list; it can only be closed once nothing is
 // still going.
@@ -16,6 +17,7 @@ export function TransferTray() {
   const router = useRouter();
   const uploads = useTransfers((s) => s.uploads);
   const zips = useTransfers((s) => s.zips);
+  const downloads = useTransfers((s) => s.downloads);
   const finished = useTransfers((s) => s.finished);
   const [open, setOpen] = useState(false);
 
@@ -41,7 +43,9 @@ export function TransferTray() {
 
   const going = uploads.filter((u) => u.state === "waiting" || u.state === "uploading");
   const zipping = zips.some((z) => z.state === "working");
-  const busy = going.length > 0 || zipping;
+  const fetching = downloads.filter((d) => d.state === "downloading");
+  const downloadsFailed = downloads.filter((d) => d.state === "failed").length;
+  const busy = going.length > 0 || zipping || fetching.length > 0;
 
   useEffect(() => {
     if (!busy) return;
@@ -50,7 +54,7 @@ export function TransferTray() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
 
-  if (!uploads.length && !zips.length) return null;
+  if (!uploads.length && !zips.length && !downloads.length) return null;
 
   const done = uploads.filter((u) => u.state === "done").length;
   const failed = uploads.filter((u) => u.state === "failed").length;
@@ -58,7 +62,15 @@ export function TransferTray() {
   const bytes = going.reduce((sum, u) => sum + u.file.size, 0);
   const sent = going.reduce((sum, u) => sum + u.file.size * u.progress, 0);
 
-  const summary = going.length
+  const fetchTotal = fetching.reduce((sum, d) => sum + d.total, 0);
+  const fetchGot = fetching.reduce((sum, d) => sum + (d.total ? d.got : 0), 0);
+  const fetchPct = fetchTotal ? Math.min(99, Math.floor((fetchGot / fetchTotal) * 100)) : null;
+
+  const summary = fetching.length && !going.length
+    ? `Downloading ${fetching.length} file${fetching.length === 1 ? "" : "s"}${fetchPct !== null ? ` · ${fetchPct}%` : ""}`
+    : downloadsFailed && !going.length && !failed && !paused
+      ? `${downloadsFailed} not downloaded`
+      : going.length
     ? `Uploading ${going.length} file${going.length === 1 ? "" : "s"}${bytes ? ` · ${Math.round((sent / bytes) * 100)}%` : ""}`
     : paused
       ? `${paused} upload${paused === 1 ? "" : "s"} didn't finish`
@@ -68,7 +80,9 @@ export function TransferTray() {
           ? "Making a zip…"
           : uploads.length
             ? `${done} uploaded`
-            : "Zips";
+            : downloads.length
+              ? `${downloads.length} downloaded`
+              : "Zips";
 
   return (
     <section
@@ -88,6 +102,10 @@ export function TransferTray() {
           <Button size="sm" variant="secondary" onClick={() => retryUploads()}>
             Try again
           </Button>
+        ) : downloadsFailed && !fetching.length ? (
+          <Button size="sm" variant="secondary" onClick={retryDownloads}>
+            Try again
+          </Button>
         ) : null}
         {!busy ? (
           <button
@@ -96,6 +114,7 @@ export function TransferTray() {
             className="flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius)] text-muted hover:bg-background"
             onClick={() => {
               clearUploads();
+              clearDownloads();
               zips.forEach((z) => dismissZip(z.id));
               setOpen(false);
             }}
@@ -108,11 +127,35 @@ export function TransferTray() {
         <div className="mx-3 mb-3 h-1 overflow-hidden rounded-full bg-background">
           <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${bytes ? Math.round((sent / bytes) * 100) : 0}%` }} />
         </div>
+      ) : fetching.length ? (
+        <div className="mx-3 mb-3 h-1 overflow-hidden rounded-full bg-background">
+          <div className={`h-full rounded-full bg-brand-500 transition-[width] ${fetchPct === null ? "animate-pulse" : ""}`} style={{ width: `${fetchPct ?? 100}%` }} />
+        </div>
       ) : null}
-      {busy && !open ? <p className="-mt-1 px-3 pb-3 text-xs text-muted">You can keep using Aming. If you close it, uploads carry on next time you open Aming.</p> : null}
+      {busy && !open ? (
+        <p className="-mt-1 px-3 pb-3 text-xs text-muted">
+          {going.length ? "You can keep using Aming. If you close it, uploads carry on next time you open Aming." : "You can keep using Aming. Keep this tab open until downloads finish."}
+        </p>
+      ) : null}
 
       {open ? (
         <ul className="max-h-[50dvh] space-y-2 overflow-y-auto border-t border-border p-3">
+          {downloads.map((d) => (
+            <li key={d.id} className="space-y-1 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="truncate">{d.name}</span>
+                <span className={`shrink-0 text-xs tabular-nums ${d.state === "failed" ? "text-error-600 dark:text-error-400" : "text-muted"}`}>
+                  {d.state === "downloading" ? downloadLabel(d) : d.state === "done" ? "Downloaded" : "Not downloaded"}
+                </span>
+              </div>
+              {d.state === "downloading" && d.total ? (
+                <div className="h-1 overflow-hidden rounded-full bg-background">
+                  <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${Math.floor((d.got / d.total) * 100)}%` }} />
+                </div>
+              ) : null}
+              {d.note ? <p className={`text-xs ${d.state === "failed" ? "text-error-600 dark:text-error-400" : "text-muted"}`}>{d.note}</p> : null}
+            </li>
+          ))}
           {zips.map((z) => (
             <li key={z.id} className="space-y-0.5 text-sm">
               <div className="flex items-center justify-between gap-3">
