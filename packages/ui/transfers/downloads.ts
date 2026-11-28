@@ -122,12 +122,17 @@ async function run(id: string) {
   }
 
   let got = 0;
+  // Which version of the file the bytes so far are from: a resume asks for the
+  // rest only if it's still the same (If-Range), else the server sends it whole.
+  let etag: string | null = null;
   for (let attempt = 1; ; attempt++) {
     try {
       // After a break, only the rest of the file.
-      const res = await fetch(job.url, got ? { headers: { Range: `bytes=${got}-` } } : undefined);
+      const headers: Record<string, string> = got ? { Range: `bytes=${got}-`, ...(etag ? { "If-Range": etag } : {}) } : {};
+      const res = await fetch(job.url, { headers });
       if (res.status >= 400 && res.status < 500) throw new Refused("Aming couldn't find this file, or you can't download it.");
       if (!res.ok || !res.body) throw new Error("The server didn't answer.");
+      if (!got || res.status !== 206) etag = res.headers.get("ETag");
       if (got && res.status !== 206) {
         // The server sent the whole file again: start the file over.
         await file.write({ type: "truncate", size: 0 });
