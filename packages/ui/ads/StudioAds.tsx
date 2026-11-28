@@ -5,14 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonClass } from "@repo/ui/Button";
 import { FormSheet } from "@repo/ui/FormSheet";
 import { ProgressBar } from "@repo/ui/ProgressBar";
-import { Beaker, Calendar, Close, Chat, CheckCircle, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
+import { Beaker, Calendar, Sparkle, Close, Chat, CheckCircle, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
 import { StatCard } from "@repo/ui/StatCard";
 import { StatusGlowBadge } from "@repo/ui/StatusGlowBadge";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
 import { toast } from "@repo/ui/Toaster";
-import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd } from "@repo/lib/ads/actions";
+import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
 import type { ProductionStatus } from "@repo/lib/types";
 
@@ -240,6 +240,17 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
   const [days, setDays] = useState(7);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [writing, setWriting] = useState(false);
+
+  async function askAlexis() {
+    setWriting(true);
+    const res = await writeAdText([title, body].filter((x) => x.trim()).join("\n"), services.find((x) => x.slug === service)?.name ?? "");
+    setWriting(false);
+    if (!res.ok) return toast.error(res.error);
+    setTitle(res.data!.title);
+    setBody(res.data!.body);
+    toast.success("Alexis wrote it", { description: "Change anything you like, or ask again for another." });
+  }
 
   useEffect(() => {
     void adPhotoChoices().then((r) => setAlbums(r.ok ? r.data! : []));
@@ -315,6 +326,12 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
                   ))}
                 </div>
               )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-2 dark:bg-brand-500/10">
+              <p className="min-w-0 text-xs text-brand-800 dark:text-brand-200">{title || body ? "Alexis can improve what you wrote." : "Pick the service, or write a few words, and Alexis writes it."}</p>
+              <Button size="sm" variant="secondary" loading={writing} disabled={writing || (!title.trim() && !body.trim() && !service)} onClick={askAlexis}>
+                <Sparkle className="size-4" /> {title || body ? "Improve with Alexis" : "Write with Alexis"}
+              </Button>
             </div>
             <Field label="Headline" hint={`${title.length}/40 is best`}>
               <TextInput value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Book your wedding shoot for December" />
