@@ -32,7 +32,6 @@ const AMING_PROFILE = "aming-ads";
 /** A finished ad's money is settled this long after, once Meta's last spend is in. */
 const SETTLE_AFTER_MS = 6 * 3_600_000;
 /** Meta's smallest radius around a town (km). */
-const RADIUS_KM = 25;
 
 // ── The boss's setup ──────────────────────────────────────────────────────
 
@@ -173,9 +172,18 @@ export async function searchPlaces(q: string): Promise<AdPlace[]> {
   const s = await adsSettings();
   if (q.trim().length < 2) return [];
   if (!s.zernioAccountId || !s.enabled) return practiceFind(PRACTICE_TOWNS, q).map((n) => ({ key: `practice:${n}`, name: n }));
-  const p = new URLSearchParams({ accountId: s.zernioAccountId, q: q.trim().slice(0, 60), dimension: "geo", geoType: "city", countryCode: "UG" });
-  const r = await call<{ results: { id: string; name: string; path?: string[] }[] }>("GET", `/ads/targeting/search?${p}`);
-  return (r.results ?? []).slice(0, 10).map((x) => ({ key: x.id, name: x.path?.length ? x.path.join(", ") : x.name }));
+  // Every kind of place; Meta refuses city targeting in Uganda ("City targeting isn't supported
+  // in the country", 2026-11-28), so Ugandan cities are left out and its districts (regions) used.
+  const p = new URLSearchParams({ accountId: s.zernioAccountId, q: q.trim().slice(0, 60), dimension: "geo", geoType: "all", countryCode: "UG" });
+  const r = await call<{ results: { id: string; name: string; type?: string; path?: string[]; countryCode?: string }[] }>("GET", `/ads/targeting/search?${p}`);
+  const places: AdPlace[] = [];
+  for (const x of r.results ?? []) {
+    const type = x.type === "country" || x.type === "region" ? x.type : x.type === "city" ? "city" : null;
+    if (!type || (type === "city" && (x.countryCode ?? "UG").toUpperCase() === "UG")) continue;
+    places.push({ key: String(x.id), name: x.path?.length ? x.path.join(", ") : x.name, type });
+  }
+  if (/^ug|uganda/i.test(q.trim()) && !places.some((x) => x.type === "country" && x.key === "UG")) places.unshift({ key: "UG", name: "All of Uganda", type: "country" });
+  return places.slice(0, 10);
 }
 
 /** Interests (Meta's) for "Who sees it": weddings, parenting… */
@@ -204,6 +212,16 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
 
 /** Where an ad leads: the business's page or a service's, marked as this ad's (Message us counts the lead as its). */
 const adLink = (slug: string, serviceSlug: string | null, adId: string) => clientUrl(`/${slug}${serviceSlug ? `/s/${serviceSlug}` : ""}?via=ad&ad=${adId}`);
+
+/** Places into Meta's fields: whole countries, regions (Uganda's districts), cities elsewhere. A country covers its own places, so they aren't sent with it (Meta refuses overlaps). */
+function geoTargeting(places: AdPlace[]) {
+  const countries = places.filter((p) => p.type === "country").map((p) => p.key);
+  const inside = (p: AdPlace) => countries.some((c) => p.name.endsWith(c === "UG" ? "Uganda" : `, ${c}`));
+  const regions = places.filter((p) => p.type === "region" && !inside(p)).map((p) => ({ key: p.key }));
+  const cities = places.filter((p) => p.type === "city" && !inside(p)).map((p) => ({ key: p.key }));
+  if (!countries.length && !regions.length && !cities.length) throw new AdsError("Pick the towns again: Meta needs places from its new list.");
+  return { ...(countries.length ? { countries } : {}), ...(regions.length ? { regions } : {}), ...(cities.length ? { cities } : {}) };
+}
 
 export interface NewAd {
   serviceSlug: string | null;
@@ -239,6 +257,7 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   const body = input.body.trim().slice(0, 1000);
   if (!title || !body) throw new AdsError("Write the ad's headline and text.");
   if (!input.places.length) throw new AdsError("Pick at least one town.");
+  if (!practice) geoTargeting(input.places.slice(0, 10)); // before any money moves
   if (input.ageMin < 13 || input.ageMax > 65 || input.ageMin > input.ageMax) throw new AdsError("Check the ages (13 to 65).");
   const daily = Math.round(Number(input.dailyBudget));
   const days = Math.round(Number(input.days));
@@ -312,7 +331,7 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
         imageUrl: photo.largeUrl,
         callToAction: "LEARN_MORE",
         linkUrl: link,
-        cities: input.places.slice(0, 10).map((p) => ({ key: p.key, radius: RADIUS_KM, distance_unit: "kilometer" })),
+        ...geoTargeting(input.places.slice(0, 10)),
         ageMin: input.ageMin,
         ageMax: input.ageMax,
         gender: input.gender,

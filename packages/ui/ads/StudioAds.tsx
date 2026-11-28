@@ -325,7 +325,7 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
           </>
         ) : steps.step === 1 ? (
           <>
-            <Picker<AdPlace> label="Towns (about 25 km around each)" placeholder="Kampala, Entebbe, Mbarara…" picked={places} setPicked={setPlaces} search={findPlaces} keyOf={(p) => p.key} nameOf={(p) => p.name} />
+            <Picker<AdPlace> label="Where (districts or all of Uganda)" placeholder="Kampala, Wakiso, Uganda…" picked={places} setPicked={setPlaces} search={findPlaces} keyOf={(p) => p.key} nameOf={(p) => p.name} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="Age from">
                 <TextInput type="number" min={13} max={65} value={ageMin} onChange={(e) => setAgeMin(Number(e.target.value))} />
