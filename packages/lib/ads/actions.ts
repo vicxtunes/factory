@@ -54,6 +54,27 @@ export async function findInterests(q: string): Promise<Result<AdInterest[]>> {
   });
 }
 
+/** Alexis writes the ad's headline and text from a few words, the service and what's written so far. */
+export async function writeAdText(about: string, serviceName: string): Promise<Result<{ title: string; body: string }>> {
+  return runAction("ads", async () => {
+    const { alexisWrites } = await import("@repo/lib/social/writer");
+    const c = await business();
+    const brief = String(about ?? "").trim().slice(0, 1500);
+    const service = String(serviceName ?? "").trim().slice(0, 120);
+    if (!brief && !service) throw new AdsError("Pick the service or write a few words, then ask Alexis.");
+    const text = await alexisWrites(
+      c.studio.id,
+      c.studio.name,
+      `Write a Facebook and Instagram ad for people in Uganda.${service ? ` It promotes: ${service}.` : ""}${brief ? ` Notes or a draft to improve:\n${brief}` : ""}\nReply in exactly two parts: the first line is the headline (under 40 characters, no ending full stop); then, after one empty line, the ad text (under 250 characters, no hashtags) ending with an invitation to tap and message us.`,
+    );
+    const [first, ...rest] = text.split("\n");
+    const title = first.replace(/^(headline|title)\s*:\s*/i, "").replace(/^["']|["']$/g, "").trim().slice(0, 120);
+    const body = rest.join("\n").replace(/^\s*(text|ad text|body)\s*:\s*/i, "").trim().slice(0, 1000);
+    if (!title || !body) throw new AdsError("Alexis couldn't write that just now. Try again.");
+    return { title, body };
+  });
+}
+
 export async function startAd(input: NewAd): Promise<Result<string>> {
   return runAction("ads", async () => {
     const c = await business();
