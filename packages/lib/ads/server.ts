@@ -550,16 +550,25 @@ export async function runAdsRound(now = new Date()): Promise<void> {
   if (!data?.length) return;
   const s = await adsSettings();
   const rate = await ugxPerUsd();
+  // One ad read alone comes back without its numbers (2026-11-29); Zernio's list has them.
+  const listed = new Map<string, ZAd>();
+  if (s.zernioAccountId) {
+    const r = await call<{ ads?: (ZAd & { _id: string })[] }>("GET", `/ads?accountId=${encodeURIComponent(s.zernioAccountId)}&limit=100`).catch((err) => {
+      console.error("ads: listing Meta ads failed:", err);
+      return null;
+    });
+    for (const a of r?.ads ?? []) listed.set(a._id, a);
+  }
   for (const ad of data) {
     try {
-      await followAd(ad, s, rate, now);
+      await followAd(ad, s, rate, now, listed);
     } catch (err) {
       console.error("ads: following an ad failed:", ad.id, err);
     }
   }
 }
 
-async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date): Promise<void> {
+async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date, listed: Map<string, ZAd>): Promise<void> {
   // A practice ad went nowhere and cost nothing: it only ends on its last day.
   if (ad.practice) {
     const over = isLive(ad.status) && now.getTime() > new Date(ad.ends_at).getTime();
@@ -581,8 +590,11 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date): Pro
     }
   }
   if (ad.zernio_ad_id) {
-    const r = await call<{ ad?: ZAd } & ZAd>("GET", `/ads/${encodeURIComponent(ad.zernio_ad_id)}`);
-    const z = r.ad ?? r;
+    let z = listed.get(ad.zernio_ad_id);
+    if (!z?.metrics) {
+      const r = await call<{ ad?: ZAd } & ZAd>("GET", `/ads/${encodeURIComponent(ad.zernio_ad_id)}`);
+      z = { ...(r.ad ?? r), metrics: z?.metrics ?? (r.ad ?? r).metrics };
+    }
     const m = z.metrics ?? {};
     spend = toShillings(Number(m.spend ?? 0), s.currency, rate);
     status = stateOf(z, ad.status);
