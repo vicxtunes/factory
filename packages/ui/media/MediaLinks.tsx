@@ -10,74 +10,11 @@ import { Spinner } from "@repo/ui/Spinner";
 import { getCurrentActor } from "@repo/lib/notes/actions";
 import { deleteOrderItemMedia, getMyMediaDownloads, markMediaDownloaded, updateMediaLink } from "@repo/lib/storage/actions";
 import { canOptimizeImage } from "@repo/lib/storage/client";
-import { startUploads, whenUploaded } from "@repo/ui/transfers/store";
+import { downloadLabel, startDownload } from "@repo/ui/transfers/downloads";
+import { startUploads, useTransfers, whenUploaded } from "@repo/ui/transfers/store";
 import type { OrderItemMedia } from "@repo/lib/types";
 
 import { CheckCircleIcon, CheckIcon, CloudDownloadIcon, DocumentIcon, DownloadIcon, ExternalIcon, LinkIcon } from "./icons";
-
-// Chromium-only File System Access API — feature-detected. Where it's not
-// available (Firefox/Safari) downloads still work, just via the browser's
-// normal silent-save-to-Downloads behavior rather than a folder prompt.
-declare global {
-  interface Window {
-    showSaveFilePicker?: (options?: {
-      suggestedName?: string;
-      types?: { description: string; accept: Record<string, string[]> }[];
-    }) => Promise<{
-      createWritable: () => Promise<{
-        write: (data: Blob) => Promise<void>;
-        close: () => Promise<void>;
-      }>;
-    }>;
-  }
-}
-
-function filenameFromContentDisposition(header: string | null, fallback: string): string {
-  const match = header?.match(/filename="?([^"]+)"?/);
-  return match?.[1] ?? fallback;
-}
-
-// Fetches the file ourselves (rather than a plain <a href> navigation) so we
-// can prompt "Save As" via the File System Access API when the browser
-// supports it — a plain download link always saves silently to the default
-// Downloads folder with no way for a site to ask for a location. Resolves
-// false when the person cancelled the Save As picker.
-async function downloadWithPicker(
-  url: string,
-  fallbackName: string,
-  fileType?: { description: string; accept: Record<string, string[]> },
-): Promise<boolean> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Download failed.");
-  const filename = filenameFromContentDisposition(res.headers.get("Content-Disposition"), fallbackName);
-  const blob = await res.blob();
-
-  if (window.showSaveFilePicker) {
-    try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: filename,
-        types: fileType ? [fileType] : undefined,
-      });
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return true;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return false; // user cancelled the picker
-      // Fall through to the plain-link fallback below on any other failure.
-    }
-  }
-
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(blobUrl);
-  return true;
-}
 
 const IMAGE_EXTENSION = /\.(jpe?g|png|gif|webp|bmp|svg)(\?.*)?$/i;
 
@@ -169,7 +106,7 @@ function resolveDisplayName(file: OrderItemMedia): string {
 // A row with neither backend field set is a pasted third-party link (Drive,
 // Dropbox, a webpage, ...), not a file we uploaded ourselves — there's no
 // guarantee its bytes are even fetchable cross-origin, so it must not go
-// through downloadWithPicker. It should just open like a normal link.
+// through startDownload. It should just open like a normal link.
 function isPastedLink(file: OrderItemMedia): boolean {
   return !file.storage_path && !file.cloudinary_public_id;
 }
@@ -201,21 +138,24 @@ function hostOf(url: string): string {
   }
 }
 
-/** Runs a download and reports back; `busy` drives the tile's spinner. */
+/**
+ * Starts a download (Save As first, then in the background: ./transfers/downloads.ts).
+ * `busy` and `label` ("45%") come from the background download of this file,
+ * so they still show after leaving the page and coming back.
+ */
 function useDownload(href: string, name: string, onSaved?: () => void) {
-  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const job = useTransfers((s) => s.downloads.find((d) => d.url === href && d.state === "downloading"));
   async function start() {
-    if (busy) return;
-    setBusy(true);
+    if (asking || job) return;
+    setAsking(true);
     try {
-      if (await downloadWithPicker(href, name)) onSaved?.();
-    } catch {
-      // best-effort: the tile stays pending, so it's clear it didn't save
+      await startDownload(href, name, { onSaved });
     } finally {
-      setBusy(false);
+      setAsking(false);
     }
   }
-  return { busy, start };
+  return { busy: asking || !!job, start, label: job ? downloadLabel(job) : null };
 }
 
 // "Replace" for an uploaded file re-runs the same signed-upload flow and
@@ -447,6 +387,7 @@ function MediaTile({
         className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-background px-2 text-muted hover:text-foreground"
       >
         {download.busy ? <Spinner className="h-6 w-6" /> : <DocumentIcon className="h-7 w-7" />}
+        {download.label ? <span className="text-[11px] font-semibold tabular-nums text-foreground">{download.label}</span> : null}
         <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold tracking-wide">{fileExtension(name)}</span>
         <span className="w-full truncate text-center text-[11px]">{name}</span>
       </button>
@@ -462,10 +403,12 @@ function MediaTile({
         onClick={download.start}
         disabled={working}
         aria-label={tracked && state ? `Downloaded — download ${name} again` : `Download ${name}`}
-        title={tracked && state ? "Downloaded · download again" : "Download"}
-        className={`group/save ${CORNER_BUTTON} ${tracked && state ? "bg-success-500/90 hover:bg-black/65" : ""}`}
+        title={download.label ?? (tracked && state ? "Downloaded · download again" : "Download")}
+        className={`group/save ${CORNER_BUTTON} ${tracked && state ? "bg-success-500/90 hover:bg-black/65" : ""} ${download.label ? "w-auto px-1.5" : ""}`}
       >
-        {download.busy ? (
+        {download.label ? (
+          <span className="text-[10px] font-semibold tabular-nums">{download.label}</span>
+        ) : download.busy ? (
           <Spinner className="h-3.5 w-3.5" />
         ) : tracked && state ? (
           <>
@@ -525,58 +468,54 @@ function MediaTile({
 }
 
 // The zip of an item's files (all of them, or only `ids`). Fetched by hand
-// (see downloadWithPicker) so Chromium can offer Save As for the zip too.
+// (see transfers/downloads.ts) so Chromium can offer Save As for the zip too.
 function ZipButton({
   orderItemId,
+  zipName,
   label,
   ids,
   primary,
   onSaved,
 }: {
   orderItemId: string;
+  /** What Save As suggests calling the zip. */
+  zipName: string;
   label: string;
   /** Zip only these files; all of the item's files when omitted. */
   ids?: string[];
   primary?: boolean;
   onSaved?: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const query = ids ? `?ids=${ids.join(",")}` : "";
+  const url = `/api/order-items/${orderItemId}/media-zip${query}`;
+  const [asking, setAsking] = useState(false);
+  const job = useTransfers((s) => s.downloads.find((d) => d.url === url && d.state === "downloading"));
+  const busy = asking || !!job;
 
   async function handleClick() {
-    setBusy(true);
-    setError(null);
+    if (busy) return;
+    setAsking(true);
     try {
-      const query = ids ? `?ids=${ids.join(",")}` : "";
-      const saved = await downloadWithPicker(`/api/order-items/${orderItemId}/media-zip${query}`, "media.zip", {
-        description: "Zip archive",
-        accept: { "application/zip": [".zip"] },
-      });
-      if (saved) onSaved?.();
-    } catch {
-      setError("Couldn't make the zip. Try again.");
+      await startDownload(url, zipName, { fileType: { description: "Zip archive", accept: { "application/zip": [".zip"] } }, onSaved });
     } finally {
-      setBusy(false);
+      setAsking(false);
     }
   }
 
   return (
-    <span className="inline-flex flex-col items-end gap-1">
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={busy}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition disabled:opacity-60 ${
-          primary
-            ? "bg-brand-500 text-white shadow-theme-xs hover:bg-brand-600"
-            : "border border-border bg-surface text-foreground hover:bg-background"
-        }`}
-      >
-        {busy ? <Spinner className="h-3.5 w-3.5" /> : <DownloadIcon className="h-4 w-4" />}
-        {busy ? "Preparing zip…" : label}
-      </button>
-      {error ? <span className="text-xs text-[var(--rush)]">{error}</span> : null}
-    </span>
+    <button
+      type="button"
+      onClick={handleClick}
+      disabled={busy}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums transition disabled:opacity-60 ${
+        primary
+          ? "bg-brand-500 text-white shadow-theme-xs hover:bg-brand-600"
+          : "border border-border bg-surface text-foreground hover:bg-background"
+      }`}
+    >
+      {busy ? <Spinner className="h-3.5 w-3.5" /> : <DownloadIcon className="h-4 w-4" />}
+      {job ? (job.got ? `Saving ${downloadLabel(job)}` : "Preparing zip…") : label}
+    </button>
   );
 }
 
@@ -590,7 +529,7 @@ function ViewerActions({ photo }: { photo: ViewerPhoto }) {
     <>
       <button type="button" onClick={download.start} disabled={download.busy} aria-label={`Download ${photo.alt}`} className={barButton}>
         {download.busy ? <Spinner className="h-4 w-4" /> : <DownloadIcon className="h-4 w-4" />}
-        <span className="hidden sm:inline">{download.busy ? "Downloading…" : "Download"}</span>
+        <span className="hidden sm:inline">{download.busy ? `Downloading${download.label ? ` ${download.label}` : "…"}` : "Download"}</span>
       </button>
       <a href={photo.src} target="_blank" rel="noopener noreferrer" aria-label="Open the original" className={barButton}>
         <ExternalIcon className="h-4 w-4" />
@@ -613,6 +552,7 @@ export function MediaLinks({
   legacyLink,
   editable = false,
   trackDownloads = false,
+  zipName = "order-files",
   onChanged,
 }: {
   media: OrderItemMedia[];
@@ -623,6 +563,8 @@ export function MediaLinks({
    * file shows who downloaded it and when (for printing). Viewing never counts.
    */
   trackDownloads?: boolean;
+  /** What Save As suggests for "Download all" zips, e.g. the order number and product. */
+  zipName?: string;
   onChanged?: () => void;
 }) {
   // The open photo in the viewer (index into `viewerPhotos`), and the photos
@@ -708,6 +650,7 @@ export function MediaLinks({
               {pending.length > 0 && done > 0 ? (
                 <ZipButton
                   orderItemId={media[0].order_item_id}
+                  zipName={`${zipName}-pending.zip`}
                   label={`Download ${pending.length} pending`}
                   ids={pending.map((file) => file.id)}
                   primary
@@ -717,6 +660,7 @@ export function MediaLinks({
               {files.length > 1 ? (
                 <ZipButton
                   orderItemId={media[0].order_item_id}
+                  zipName={`${zipName}.zip`}
                   label={`Download all ${files.length}`}
                   primary={trackDownloads && done === 0}
                   onSaved={() => recordDownload(files.map((file) => file.id))}

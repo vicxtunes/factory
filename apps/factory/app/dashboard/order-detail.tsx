@@ -601,7 +601,7 @@ export function OrderDetail({
 
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-wide text-muted">Photos</p>
-        <MediaLinks media={item.media} legacyLink={photoLink} editable trackDownloads onChanged={onChanged} />
+        <MediaLinks media={item.media} legacyLink={photoLink} editable trackDownloads zipName={`${item.order.order_no}-${item.product}`} onChanged={onChanged} />
         <OrderItemDrive itemId={item.id} />
         <AddMediaButton orderItemId={item.id} onUploaded={onChanged} />
       </div>

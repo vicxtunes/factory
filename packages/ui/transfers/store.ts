@@ -1,6 +1,6 @@
 "use client";
 
-// Every upload in the app, and zip downloads: they live here, not in the page
+// Every upload in the app, and downloads (./downloads.ts): they live here, not in the page
 // that started them, so the person can move around Aming while they go. They
 // show in the transfers panel (TransferTray, in each app's root layout) and,
 // on the page they belong to, wherever that page shows them (useUploads).
@@ -31,14 +31,28 @@ export type UploadJob = SavedUpload & {
 
 export type ZipJob = { id: string; name: string; state: "working" | "done" | "failed"; note: string };
 
+/** A file being saved where the person chose (./downloads.ts). */
+export type DownloadJob = {
+  id: string;
+  name: string;
+  url: string;
+  state: "downloading" | "done" | "failed";
+  /** Bytes saved so far, and the file's size (0 when the server doesn't say). */
+  got: number;
+  total: number;
+  /** While the connection is broken: what's happening; when failed: why. */
+  note?: string;
+};
+
 type Transfers = {
   uploads: UploadJob[];
   zips: ZipJob[];
+  downloads: DownloadJob[];
   /** Goes up each time a file is in, so the open page can refresh. */
   finished: number;
 };
 
-export const useTransfers = create<Transfers>(() => ({ uploads: [], zips: [], finished: 0 }));
+export const useTransfers = create<Transfers>(() => ({ uploads: [], zips: [], downloads: [], finished: 0 }));
 
 const CONCURRENT = 3;
 const TRIES = 3;
@@ -203,7 +217,7 @@ export async function restoreUploads() {
 
 /** On signing out: nothing of this person's stays on the device for the next one. */
 export async function forgetTransfers() {
-  useTransfers.setState({ uploads: [], zips: [] });
+  useTransfers.setState({ uploads: [], zips: [], downloads: [] });
   await forgetAllUploads();
 }
 
