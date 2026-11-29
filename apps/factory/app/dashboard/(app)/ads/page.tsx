@@ -44,6 +44,7 @@ async function Setup() {
 }
 
 const BADGE: Record<AdStatus, { status: ProductionStatus; late: boolean }> = {
+  awaiting_payment: { status: "not_started", late: false },
   starting: { status: "quality_check", late: false },
   in_review: { status: "quality_check", late: false },
   running: { status: "ready_for_pickup", late: false },

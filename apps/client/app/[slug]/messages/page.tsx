@@ -1,6 +1,8 @@
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 
+import { PinnedAdBar } from "@repo/ui/business-chat/AdRoom";
 import { BusinessMessages } from "@repo/ui/business-chat/BusinessMessages";
+import { pinnedAdOfChat } from "@repo/lib/ads/server";
 import { messagesOn } from "@repo/lib/business-messages/server";
 import { studioAccess } from "@repo/lib/studio-access/server";
 import { portalClient, studioAtSlug } from "@repo/lib/studio-portal/server";
@@ -22,8 +24,11 @@ export default async function ClientMessagesPage({ params, searchParams }: { par
   if (!me) redirect(`/${slug}`);
   if (!(await messagesOn(at.studio.id))) redirect(`/${slug}/me`);
   const [logoUrl, { c }] = await Promise.all([studioAccess.logoUrl(at.studio.logoKey), searchParams]);
+  // From an ad: the ad stays pinned above the chat (owner, 2026-11-29).
+  const ad = c ? await pinnedAdOfChat(at.studio, c).catch(() => null) : null;
   return (
     <StudioShell studio={{ name: at.studio.name, logoUrl, slug }} signedInAs={me.name} title="Messages">
+      {ad ? <PinnedAdBar slug={slug} ad={ad} /> : null}
       <BusinessMessages slug={slug} startWith={c ?? null} />
     </StudioShell>
   );

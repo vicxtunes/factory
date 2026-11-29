@@ -149,6 +149,15 @@ export async function payVendorJobWithMobileMoney(jobId: string, phone: string):
   });
 }
 
+/** The owner pays for an ad by MTN or Airtel (packages/lib/ads: the ad waits for it). */
+export async function payAdWithMobileMoney(adId: string, phone: string): Promise<WalletResult<MobileMoneyCollection>> {
+  return run(async () => {
+    const { scope, access } = await studioOfCaller("catalog");
+    if (!access.owner) throw new WalletError("Only the owner pays for ads.");
+    return mobileMoney.startAdPayment(await requireClient(), { tenantId: scope.tenantId, adId: String(adId), phone: String(phone) });
+  });
+}
+
 /** The payment screen asking how its prompt is going. Refreshes the money pages once it's through. */
 export async function checkMobileMoneyPayment(collectionId: string): Promise<WalletResult<MobileMoneyCollection>> {
   return run(async () => {

@@ -82,6 +82,7 @@ async function prompt(
     bookingId?: string | null;
     documentId?: string | null;
     vendorJobId?: string | null;
+    studioAdId?: string | null;
     description: string;
   },
 ): Promise<MobileMoneyCollection> {
@@ -103,6 +104,7 @@ async function prompt(
       bookingId: input.bookingId ?? null,
       documentId: input.documentId ?? null,
       vendorJobId: input.vendorJobId ?? null,
+      studioAdId: input.studioAdId ?? null,
     },
     new Date(Date.now() - ONE_PROMPT_AT_A_TIME_MS),
   );
@@ -117,6 +119,7 @@ async function prompt(
     bookingId: input.bookingId ?? null,
     documentId: input.documentId ?? null,
     vendorJobId: input.vendorJobId ?? null,
+    studioAdId: input.studioAdId ?? null,
     amount: input.amount,
     phone: phone.store,
     createdByName: payee.payerName,
@@ -166,6 +169,18 @@ export async function startVendorJobPayment(viewer: ClientViewer, input: { tenan
     { clientId: viewer.id, payerName: viewer.name },
     { amount: Number(job.price), phone: input.phone, orderId: null, vendorJobId: input.jobId, description: `Vendor job: ${job.vendor.name}` },
   );
+}
+
+/**
+ * A business owner pays for an ad by MTN or Airtel (owner, 2026-11-29): the money lands on their
+ * Aming card like a top-up (its receipt and the money checks see it), then the ad takes it and goes
+ * to Meta (announce → packages/lib/ads adPaidIn).
+ */
+export async function startAdPayment(viewer: ClientViewer, input: { tenantId: string; adId: string; phone: string }): Promise<MobileMoneyCollection> {
+  const { adAwaitingPayment } = await import("@repo/lib/ads/server");
+  const ad = await adAwaitingPayment(input.tenantId, input.adId);
+  if (!ad) throw new WalletError("This ad isn't waiting for a payment.");
+  return prompt({ clientId: viewer.id, payerName: viewer.name }, { amount: ad.total, phone: input.phone, orderId: null, studioAdId: ad.id, description: `Aming ad: ${ad.title}`.slice(0, 80) });
 }
 
 /** Checks the order can be paid now and prompts `phone` for `amount` (what's still due when left out; never more). */
@@ -407,6 +422,8 @@ async function raiseRecordedByHand(row: repo.CollectionRow, recordedBy: string |
 async function announce(row: repo.CollectionRow): Promise<void> {
   // A vendor job paid in: the vendor hears they can go ahead (loaded here: vendors uses the wallet too).
   if (row.vendor_job_id) return (await import("@repo/lib/vendors/server")).vendorJobs.paidIn(row.vendor_job_id);
+  // An ad paid by mobile money: it's on the owner's Aming card now; the ad takes it and goes to Meta.
+  if (row.studio_ad_id) return (await import("@repo/lib/ads/server")).adPaidIn(row.studio_ad_id);
   // A business's customer: the owner hears it's on their Business card.
   if (row.product_request_id) return notifier.studioCustomerPaid(row.client_id, row.amount, "an order");
   if (row.booking_id) return notifier.studioCustomerPaid(row.client_id, row.amount, "a booking");
