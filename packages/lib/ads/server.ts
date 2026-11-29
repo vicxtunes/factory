@@ -383,7 +383,11 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   } catch (err) {
     console.error("ads: Meta refused the ad:", row.id, err);
     await db().from("studio_ads").update({ status: "failed", stop_reason: err instanceof Error ? err.message.slice(0, 300) : "Meta refused it" }).eq("id", row.id);
-    await db().rpc("studio_ad_refund", { p_ad: row.id, p_amount: price.total });
+    const { error: backError } = await db().rpc("studio_ad_refund", { p_ad: row.id, p_amount: price.total });
+    if (backError) {
+      console.error("ads: MONEY NOT RETURNED for a refused ad:", row.id, price.total, backError.message);
+      throw new AdsError(`Meta didn't take the ad, and the money couldn't be put back by itself. Aming has been told and will return UGX ${price.total.toLocaleString("en-UG")}.`);
+    }
     throw new AdsError(`Meta didn't take the ad${err instanceof Error && !(err.message.startsWith("Zernio")) ? `: ${err.message}` : ""}. Your money is back on your Aming card.`);
   }
 }
@@ -591,11 +595,16 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date, list
   }
   if (ad.zernio_ad_id) {
     let z = listed.get(ad.zernio_ad_id);
-    if (!z?.metrics) {
+    if (!z) {
       const r = await call<{ ad?: ZAd } & ZAd>("GET", `/ads/${encodeURIComponent(ad.zernio_ad_id)}`);
-      z = { ...(r.ad ?? r), metrics: z?.metrics ?? (r.ad ?? r).metrics };
+      z = r.ad ?? r;
     }
-    const m = z.metrics ?? {};
+    // Meta's numbers live on the ad's analytics, not on the ad (its `metrics` came back empty: every
+    // real ad read 0 spent, 0 seen, 0 taps while Meta was delivering, 2026-11-29).
+    const a = await call<{ analytics?: { summary?: ZAd["metrics"] & { inlineLinkClicks?: number } } }>("GET", `/ads/${encodeURIComponent(ad.zernio_ad_id)}/analytics`);
+    const sum = a.analytics?.summary;
+    if (!sum) throw new Error(`ads: no analytics for ${ad.zernio_ad_id}`);
+    const m = { ...sum, clicks: sum.inlineLinkClicks ?? sum.clicks };
     spend = toShillings(Number(m.spend ?? 0), s.currency, rate);
     status = stateOf(z, ad.status);
     await db()
@@ -634,7 +643,8 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date, list
   // Settled once Meta's last spend is in (it reports a few hours late); a rejected ad spent nothing.
   if (status !== "rejected" && now.getTime() - finishedAt.getTime() < SETTLE_AFTER_MS) return;
   const back = adRefund({ budget: Number(ad.budget), fee: Number(ad.fee), charged: Number(ad.charged) }, status === "rejected" ? 0 : spend);
-  const { data: done } = await db().rpc("studio_ad_refund", { p_ad: ad.id, p_amount: back });
+  const { data: done, error: backError } = await db().rpc("studio_ad_refund", { p_ad: ad.id, p_amount: back });
+  if (backError) throw new Error(`ads: MONEY NOT RETURNED for ${ad.id} (UGX ${back}): ${backError.message}`);
   if (!done) return;
   const leads = (await leadResults(ad.tenant_id, [ad.id])).get(ad.id) ?? { leads: 0, booked: 0, paid: 0 };
   await say(
