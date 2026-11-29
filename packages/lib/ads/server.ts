@@ -20,6 +20,7 @@ import { portal } from "@repo/lib/studio-portal/server";
 import { studioScope, type Studio } from "@repo/lib/studios/core";
 import { studios } from "@repo/lib/studios/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
+import { formatAmount } from "@repo/lib/tenancy/format";
 
 import { adPrice, adRefund, fromShillings, isLive, shouldAutoStop, toShillings, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "./core";
 
@@ -230,7 +231,8 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
 }
 
 /** Where an ad leads: the business's page or a service's, marked as this ad's (Message us counts the lead as its). */
-const adLink = (slug: string, serviceSlug: string | null, adId: string) => clientUrl(`/${slug}${serviceSlug ? `/s/${serviceSlug}` : ""}?via=ad&ad=${adId}`);
+/** Where an ad leads: its chat room on the business's page, Alexis ready with the ad pinned (owner, 2026-11-29). */
+const adLink = (slug: string, adId: string) => clientUrl(`/${slug}/ad/${adId}`);
 
 /** Places into Meta's fields: whole countries, regions (Uganda's districts), cities elsewhere. A country covers its own places, so they aren't sent with it (Meta refuses overlaps). */
 function geoTargeting(places: AdPlace[]) {
@@ -271,7 +273,46 @@ export async function quote(dailyBudget: number, days: number): Promise<{ budget
  * Starts an ad: the money comes off the owner's Aming card first, then the ad
  * goes to Meta (through Zernio). If Meta refuses it, the money goes back.
  */
-export async function startAd(studio: Studio, actor: { id: string; name: string }, input: NewAd): Promise<string> {
+type MetaAdFields = { title: string; body: string; places: AdPlace[]; age_min: number; age_max: number; gender: "all" | "male" | "female"; interests: AdInterest[]; budget: number };
+
+/** The ad as Meta gets it (through Zernio's create). */
+function metaAd(s: AdsSettings, studioName: string, a: MetaAdFields, run: { startsAt: Date; endsAt: Date }, rate: number, imageUrl: string, link: string) {
+  return {
+    accountId: s.zernioAccountId,
+    adAccountId: s.adAccountId,
+    name: `${studioName} · ${a.title}`.slice(0, 200),
+    goal: "traffic",
+    budgetAmount: fromShillings(a.budget, s.currency, rate),
+    budgetType: "lifetime",
+    startDate: run.startsAt.toISOString(),
+    endDate: run.endsAt.toISOString(),
+    headline: a.title,
+    body: a.body,
+    imageUrl,
+    callToAction: "LEARN_MORE",
+    linkUrl: link,
+    ...geoTargeting(a.places.slice(0, 10)),
+    ageMin: a.age_min,
+    ageMax: a.age_max,
+    gender: a.gender,
+    ...(a.interests.length ? { interests: a.interests.slice(0, 10) } : {}),
+    status: "ACTIVE",
+  };
+}
+
+/** From 10 minutes from now, for its days. */
+const runFrom = (days: number) => {
+  const startsAt = new Date(Date.now() + 10 * 60_000);
+  return { startsAt, endsAt: new Date(startsAt.getTime() + days * 86_400_000) };
+};
+
+/**
+ * A new ad. Meta checks it first (nothing created, nothing spent), so a refusal costs nothing.
+ * Paid from the Aming card, it goes to Meta at once. Paid by MTN or Airtel (owner, 2026-11-29: real
+ * money through HivePay), it waits for the payment (packages/lib/wallet: the money lands on the
+ * owner's Aming card with its receipt, then this ad takes it: adPaidIn).
+ */
+export async function startAd(studio: Studio, actor: { id: string; name: string }, input: NewAd & { pay?: "card" | "mobile" }): Promise<{ id: string; awaitingPayment: boolean; total: number }> {
   if (!(await adsShown(studio.id))) throw new AdsError("Ads aren't open for your business yet.");
   // Until Aming's ad account is connected, ads are practice: nothing goes to Meta, no money moves.
   const practice = !(await adsOn(studio.id));
@@ -294,39 +335,17 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   if (!slug) throw new AdsError("Your business has no page address yet.");
 
   const price = adPrice(daily, days, s.feePercent);
-  const startsAt = new Date(Date.now() + (practice ? 0 : 10 * 60_000));
-  const endsAt = new Date(startsAt.getTime() + days * 86_400_000);
-  const rate = practice ? 0 : await ugxPerUsd();
-  const metaAd = (link: string) => ({
-    accountId: s.zernioAccountId,
-    adAccountId: s.adAccountId,
-    name: `${studio.name} · ${title}`.slice(0, 200),
-    goal: "traffic",
-    budgetAmount: fromShillings(price.budget, s.currency, rate),
-    budgetType: "lifetime",
-    startDate: startsAt.toISOString(),
-    endDate: endsAt.toISOString(),
-    headline: title,
-    body,
-    imageUrl: photo.largeUrl,
-    callToAction: "LEARN_MORE",
-    linkUrl: link,
-    ...geoTargeting(input.places.slice(0, 10)),
-    ageMin: input.ageMin,
-    ageMax: input.ageMax,
-    gender: input.gender,
-    ...(input.interests.length ? { interests: input.interests.slice(0, 10) } : {}),
-    status: "ACTIVE",
-  });
-  // Meta checks the whole ad first (nothing created, nothing spent): a refusal costs the owner nothing.
+  const fields: MetaAdFields = { title, body, places: input.places.slice(0, 10), age_min: input.ageMin, age_max: input.ageMax, gender: input.gender, interests: input.interests.slice(0, 10), budget: price.budget };
+  const mobile = !practice && input.pay === "mobile";
   if (!practice) {
     try {
-      await call("POST", "/ads/create", { ...metaAd(adLink(slug, input.serviceSlug, "check")), validateOnly: true });
+      await call("POST", "/ads/create", { ...metaAd(s, studio.name, fields, runFrom(days), await ugxPerUsd(), photo.largeUrl, adLink(slug, "check")), validateOnly: true });
     } catch (err) {
       console.error("ads: Meta's check refused the ad:", studio.id, err);
-      throw new AdsError(`Meta won't take this ad${err instanceof Error && !err.message.startsWith("Zernio") ? `: ${err.message}` : ""}. Nothing was taken from your card.`);
+      throw new AdsError(`Meta won't take this ad${err instanceof Error && !err.message.startsWith("Zernio") ? `: ${err.message}` : ""}. Nothing was taken.`);
     }
   }
+  const run = practice ? { startsAt: new Date(), endsAt: new Date(Date.now() + days * 86_400_000) } : runFrom(days);
   const { data: row, error } = await db()
     .from("studio_ads")
     .insert({
@@ -336,60 +355,133 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
       body,
       album_id: input.albumId,
       photo_id: input.photoId,
-      places: input.places.slice(0, 10),
+      places: fields.places,
       age_min: input.ageMin,
       age_max: input.ageMax,
       gender: input.gender,
-      interests: input.interests.slice(0, 10),
+      interests: fields.interests,
       daily_budget: daily,
       days,
       budget: price.budget,
       fee: price.fee,
       charged: price.total,
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
+      starts_at: run.startsAt.toISOString(),
+      ends_at: run.endsAt.toISOString(),
       created_by: actor.id,
       created_by_name: actor.name,
       practice,
-      ...(practice ? { status: "running" } : {}),
+      ...(practice ? { status: "running" } : mobile ? { status: "awaiting_payment" } : {}),
     })
     .select("id")
     .single<{ id: string }>();
   if (error || !row) throw new Error(`ads: couldn't save: ${error?.message}`);
-  if (practice) return row.id;
+  if (practice || mobile) return { id: row.id, awaitingPayment: mobile, total: price.total };
+  await chargeAndLaunch(row.id, actor);
+  return { id: row.id, awaitingPayment: false, total: price.total };
+}
 
-  const { error: payError } = await db().rpc("studio_ad_charge", { p_tenant: studio.id, p_amount: price.total, p_note: `Ad: ${title}`, p_actor_id: actor.id, p_actor_name: actor.name });
+/** An ad waiting for its mobile money, for the payment (packages/lib/wallet: startAdPayment). */
+export async function adAwaitingPayment(tenantId: string, adId: string): Promise<{ id: string; title: string; total: number } | null> {
+  const { data } = await db().from("studio_ads").select("id, title, charged").eq("id", adId).eq("tenant_id", tenantId).eq("status", "awaiting_payment").maybeSingle<{ id: string; title: string; charged: number }>();
+  return data ? { id: data.id, title: data.title, total: Number(data.charged) } : null;
+}
+
+/** Its mobile money is on the owner's Aming card (packages/lib/wallet: announce): the ad takes it and goes to Meta. */
+export async function adPaidIn(adId: string): Promise<void> {
+  const { data } = await db().from("studio_ads").update({ status: "starting" }).eq("id", adId).eq("status", "awaiting_payment").select("created_by, created_by_name").maybeSingle<{ created_by: string; created_by_name: string }>();
+  if (!data) return; // already taken, or given up
+  try {
+    await chargeAndLaunch(adId, { id: data.created_by, name: data.created_by_name });
+  } catch (err) {
+    // Said to the owner; the money stays on their Aming card (or came back to it).
+    console.error("ads: a paid ad couldn't start:", adId, err);
+  }
+}
+
+/** Takes the ad's money from the owner's Aming card and sends it to Meta; Meta refusing puts it all back. */
+async function chargeAndLaunch(adId: string, actor: { id: string; name: string }): Promise<void> {
+  const { data: ad } = await db().from("studio_ads").select("*").eq("id", adId).single<AdRow>();
+  if (!ad) throw new Error(`ads: no ad ${adId}`);
+  const studio = await studios.get(ad.tenant_id);
+  if (!studio) throw new Error(`ads: no business for ad ${adId}`);
+  const owner = studio.ownerClientId;
+  const say = (title: string, text: string) => (owner ? tell(owner, title, text).catch(() => {}) : Promise.resolve());
+  const total = Number(ad.charged);
+
+  const { error: payError } = await db().rpc("studio_ad_charge", { p_tenant: studio.id, p_amount: total, p_note: `Ad: ${ad.title}`, p_actor_id: actor.id, p_actor_name: actor.name });
   if (payError) {
-    await db().from("studio_ads").delete().eq("id", row.id);
-    if (payError.message.includes("WALLET:insufficient_funds")) throw new AdsError(`There isn't UGX ${price.total.toLocaleString("en-UG")} on your Aming card. Add money with MTN or Airtel, then start the ad.`);
+    await db().from("studio_ads").update({ status: "failed", stop_reason: "Not enough on the Aming card", settled_at: new Date().toISOString(), refunded: 0 }).eq("id", adId);
+    if (payError.message.includes("WALLET:insufficient_funds")) {
+      await say("Your ad didn't start", `"${ad.title}" needs UGX ${total.toLocaleString("en-UG")} on your Aming card. Nothing was taken.`);
+      throw new AdsError(`There isn't UGX ${total.toLocaleString("en-UG")} on your Aming card. Pay with MTN or Airtel instead.`);
+    }
     throw new Error(`ads: charge: ${payError.message}`);
   }
 
-  const link = adLink(slug, input.serviceSlug, row.id);
+  const s = await adsSettings();
+  const slug = await portal.currentSlug(studio.id);
+  const photo = ad.album_id ? (await photos.photos(studioScope(studio), ad.album_id)).find((p) => p.id === ad.photo_id) : null;
+  const run = runFrom(ad.days);
   try {
-    const r = await call<{ ad?: { _id?: string; platformCampaignId?: string }; ads?: { _id?: string; platformCampaignId?: string }[] }>(
-      "POST",
-      "/ads/create",
-      metaAd(link),
-      { "Idempotency-Key": `ad-${row.id}` },
-    );
+    if (!slug || !photo) throw new AdsError("The ad's photo or the business's page isn't there any more.");
+    const payload = metaAd(s, studio.name, ad, run, await ugxPerUsd(), photo.largeUrl, adLink(slug, adId));
+    const r = await call<{ ad?: { _id?: string; platformCampaignId?: string }; ads?: { _id?: string; platformCampaignId?: string }[] }>("POST", "/ads/create", payload, { "Idempotency-Key": `ad-${adId}` });
     // Zernio answers { ad } or { ads: [...] }; the first live ads (2026-11-28) came back without the id we read, so
     // Aming never followed them: take whichever shape came, else find the ad by its name.
     const made = r.ad ?? r.ads?.[0];
-    const zernioId = made?._id ?? (await findMetaAd(s.zernioAccountId!, metaAd(link).name));
-    if (!zernioId) console.error("ads: Meta took the ad but no id came back:", row.id, JSON.stringify(r).slice(0, 500));
-    await db().from("studio_ads").update({ status: "in_review", zernio_ad_id: zernioId, campaign_id: made?.platformCampaignId ?? null }).eq("id", row.id);
-    return row.id;
+    const zernioId = made?._id ?? (await findMetaAd(s.zernioAccountId!, payload.name));
+    if (!zernioId) console.error("ads: Meta took the ad but no id came back:", adId, JSON.stringify(r).slice(0, 500));
+    await db()
+      .from("studio_ads")
+      .update({ status: "in_review", zernio_ad_id: zernioId, campaign_id: made?.platformCampaignId ?? null, starts_at: run.startsAt.toISOString(), ends_at: run.endsAt.toISOString() })
+      .eq("id", adId);
+    await say("Your ad is with Meta", `"${ad.title}" is in Meta's review. It usually shows within a few hours.`);
   } catch (err) {
-    console.error("ads: Meta refused the ad:", row.id, err);
-    await db().from("studio_ads").update({ status: "failed", stop_reason: err instanceof Error ? err.message.slice(0, 300) : "Meta refused it" }).eq("id", row.id);
-    const { error: backError } = await db().rpc("studio_ad_refund", { p_ad: row.id, p_amount: price.total });
+    console.error("ads: Meta refused the ad:", adId, err);
+    await db().from("studio_ads").update({ status: "failed", stop_reason: err instanceof Error ? err.message.slice(0, 300) : "Meta refused it" }).eq("id", adId);
+    const { error: backError } = await db().rpc("studio_ad_refund", { p_ad: adId, p_amount: total });
     if (backError) {
-      console.error("ads: MONEY NOT RETURNED for a refused ad:", row.id, price.total, backError.message);
-      throw new AdsError(`Meta didn't take the ad, and the money couldn't be put back by itself. Aming has been told and will return UGX ${price.total.toLocaleString("en-UG")}.`);
+      console.error("ads: MONEY NOT RETURNED for a refused ad:", adId, total, backError.message);
+      throw new AdsError(`Meta didn't take the ad, and the money couldn't be put back by itself. Aming has been told and will return UGX ${total.toLocaleString("en-UG")}.`);
     }
-    throw new AdsError(`Meta didn't take the ad${err instanceof Error && !(err.message.startsWith("Zernio")) ? `: ${err.message}` : ""}. Your money is back on your Aming card.`);
+    await say("Meta didn't take your ad", `"${ad.title}": UGX ${total.toLocaleString("en-UG")} is back on your Aming card.`);
+    throw new AdsError(`Meta didn't take the ad${err instanceof Error && !err.message.startsWith("Zernio") ? `: ${err.message}` : ""}. Your money is back on your Aming card.`);
   }
+}
+
+/** What an ad's chat room pins (and Alexis sells from): the ad as people saw it, and its service's starting price. */
+export interface PinnedAd {
+  id: string;
+  title: string;
+  body: string;
+  photoUrl: string | null;
+  service: { slug: string; name: string; from: string | null } | null;
+}
+
+export async function pinnedAd(studio: Studio, adId: string): Promise<PinnedAd | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(adId)) return null;
+  const { data: ad } = await db().from("studio_ads").select("id, title, body, album_id, photo_id, service_slug").eq("id", adId).eq("tenant_id", studio.id).maybeSingle<{ id: string; title: string; body: string; album_id: string | null; photo_id: string | null; service_slug: string | null }>();
+  if (!ad) return null;
+  const scope = studioScope(studio);
+  const [photo, service] = await Promise.all([
+    ad.album_id ? photos.photos(scope, ad.album_id).then((list) => list.find((p) => p.id === ad.photo_id) ?? null) : null,
+    ad.service_slug ? offerings.publicService(scope, ad.service_slug, "service") : null,
+  ]);
+  const prices = (service?.packages ?? []).filter((p) => !p.archivedAt && p.price > 0).map((p) => p.price);
+  return {
+    id: ad.id,
+    title: ad.title,
+    body: ad.body,
+    photoUrl: photo?.largeUrl ?? null,
+    service: service ? { slug: service.slug, name: service.name, from: prices.length ? formatAmount(scope, Math.min(...prices)) : null } : null,
+  };
+}
+
+/** The ad pinned in a lead's chat: the one it came from, if it did. */
+export async function pinnedAdOfChat(studio: Studio, chatId: string): Promise<PinnedAd | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(chatId)) return null;
+  const { data: lead } = await db().from("business_leads").select("ad_ref").eq("tenant_id", studio.id).eq("chat_id", chatId).eq("source", "ad").not("ad_ref", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle<{ ad_ref: string }>();
+  return lead ? pinnedAd(studio, lead.ad_ref) : null;
 }
 
 type AdRow = {
@@ -469,7 +561,7 @@ export async function listAds(studio: Studio): Promise<StudioAd[]> {
     clicks: Number(a.clicks),
     refunded: a.refunded === null ? null : Number(a.refunded),
     practice: a.practice,
-    link: adLink(slug, a.service_slug, a.id),
+    link: adLink(slug, a.id),
     ...(results.get(a.id) ?? { leads: 0, booked: 0, paid: 0 }),
     createdAt: a.created_at,
   }));
@@ -581,7 +673,14 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date, list
     if (done) await db().from("studio_ads").update({ finished_at: ad.finished_at ?? now.toISOString(), settled_at: now.toISOString(), refunded: 0 }).eq("id", ad.id).is("settled_at", null);
     return;
   }
-  let status = ad.status;
+  // Waiting for its mobile money: given up after an hour (nothing was taken).
+  if (ad.status === "awaiting_payment") {
+    if (now.getTime() - new Date(ad.created_at).getTime() > 3_600_000) {
+      await db().from("studio_ads").update({ status: "failed", stop_reason: "The mobile money payment didn't come through", settled_at: now.toISOString(), refunded: 0 }).eq("id", ad.id).eq("status", "awaiting_payment");
+    }
+    return;
+  }
+  let status: AdStatus = ad.status;
   let spend = Number(ad.spend);
   if (!ad.zernio_ad_id && s.zernioAccountId) {
     const studioName = (await studios.get(ad.tenant_id))?.name ?? "";

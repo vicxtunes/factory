@@ -264,14 +264,27 @@ async function catalogueText(scope: TenantScope): Promise<string> {
 
 /** The client, and what they have with the business. */
 async function clientText(ctx: SaleContext): Promise<string> {
-  const theirs = await bookings.forCustomer(ctx.scope, ctx.customer.id);
-  const takesPayments = await businessTermsAccepted(ctx.studio.id);
+  const [theirs, takesPayments, ad] = await Promise.all([bookings.forCustomer(ctx.scope, ctx.customer.id), businessTermsAccepted(ctx.studio.id), adTheyCameFrom(ctx)]);
   return [
     `The client: ${ctx.customer.name}${ctx.customer.phone ? `, phone on file ${ctx.customer.phone}` : ""}.`,
+    ...(ad ? [ad] : []),
     `Today: ${localDate(new Date(), ctx.scope.timeZone)}.`,
     takesPayments ? "This business takes mobile money in the app: you can send payment prompts." : "This business doesn't take payments in the app: share quotation and invoice links, and say the team will tell them how to pay.",
     "Their bookings:",
     ...(theirs.length ? theirs.slice(0, 10).map((b) => `- bookingId ${b.id}: ${b.title}, ${b.date}${b.startTime ? ` ${b.startTime.slice(0, 5)}–${b.endTime?.slice(0, 5)}` : ""}, ${b.status}${b.amount ? `, ${formatAmount(ctx.scope, b.amount)}` : ""}`) : ["(none yet)"]),
+  ].join("\n");
+}
+
+/** The ad this lead came from (owner, 2026-11-29: Alexis sells what the ad offered, it's pinned in their chat). */
+async function adTheyCameFrom(ctx: SaleContext): Promise<string | null> {
+  const { data: lead } = await db().from("business_leads").select("ad_ref").eq("chat_id", ctx.chat.id).eq("source", "ad").not("ad_ref", "is", null).order("created_at", { ascending: false }).limit(1).maybeSingle<{ ad_ref: string }>();
+  if (!lead) return null;
+  const { pinnedAd } = await import("@repo/lib/ads/server");
+  const ad = await pinnedAd(ctx.studio, lead.ad_ref).catch(() => null);
+  if (!ad) return null;
+  return [
+    `They came from the business's ad: "${ad.title}" — ${ad.body}`,
+    ad.service ? `It promotes ${ad.service.name}${ad.service.from ? `, from ${ad.service.from}` : ""}. Start from this service: its packages, a date, samples, then booking.` : "It promotes the business in general: ask what they need.",
   ].join("\n");
 }
 

@@ -4,9 +4,10 @@
 // unspent budget (and that share of the fee) when it ends. An ad that spends
 // without bringing a single message stops by itself.
 
-export type AdStatus = "starting" | "in_review" | "running" | "paused" | "ended" | "stopped" | "rejected" | "failed";
+export type AdStatus = "awaiting_payment" | "starting" | "in_review" | "running" | "paused" | "ended" | "stopped" | "rejected" | "failed";
 
 export const AD_STATUS_LABEL: Record<AdStatus, string> = {
+  awaiting_payment: "Waiting for payment",
   starting: "Starting",
   in_review: "In review",
   running: "Running",

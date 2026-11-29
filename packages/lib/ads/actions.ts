@@ -75,13 +75,13 @@ export async function writeAdText(about: string, serviceName: string): Promise<R
   });
 }
 
-export async function startAd(input: NewAd): Promise<Result<string>> {
+export async function startAd(input: NewAd & { pay?: "card" | "mobile" }): Promise<Result<{ id: string; awaitingPayment: boolean; total: number }>> {
   return runAction("ads", async () => {
     const c = await business();
     if (!c.access.owner) throw new AdsError("Only the owner starts ads: the money comes from their Aming card.");
-    const id = await ads.startAd(c.studio, { id: c.session.client_id, name: c.session.name }, input);
+    const started = await ads.startAd(c.studio, { id: c.session.client_id, name: c.session.name }, { ...input, pay: input.pay === "mobile" ? "mobile" : "card" });
     revalidatePath(PAGE);
-    return id;
+    return started;
   });
 }
 

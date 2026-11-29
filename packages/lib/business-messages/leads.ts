@@ -63,17 +63,21 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
   if (!at) throw new BizChatError("This business isn't here any more.");
   const pageSlug = at.redirectTo ?? slug;
   if (!(await messagesOn(at.studio.id))) throw new BizChatError("This business doesn't take messages here yet.");
+  // Already signed in on this page: they're the business's client; only their message is needed, and it goes to their chat.
+  const signedIn = await portalClient(at.studio.id);
+  if (signedIn) {
+    const parsedMessage = startLeadSchema.pick({ message: true, via: true, ad: true }).safeParse(raw);
+    if (!parsedMessage.success) throw new BizChatError(parsedMessage.error.issues[0]?.message ?? "Check your message.");
+    const { message, via, ad } = parsedMessage.data;
+    const chatId = await upsertChat(at.studio.id, signedIn.customerId, null);
+    // From an ad, they're a lead too (so Alexis sells), unless one is open.
+    if (via === "ad") await recordLead(at.studio.id, signedIn.customerId, chatId, "ad", ad ?? null, false);
+    await send({ side: "customer", studio: at.studio, customerId: signedIn.customerId, name: signedIn.name, slug: pageSlug }, chatId, { body: message });
+    return { session: null, chatId, slug: pageSlug };
+  }
   const parsed = startLeadSchema.safeParse(raw);
   if (!parsed.success) throw new BizChatError(parsed.error.issues[0]?.message ?? "Check your details.");
   const input = parsed.data;
-
-  // Already signed in on this page: they're the business's client; the message goes to their chat.
-  const signedIn = await portalClient(at.studio.id);
-  if (signedIn) {
-    const chatId = await upsertChat(at.studio.id, signedIn.customerId, null);
-    await send({ side: "customer", studio: at.studio, customerId: signedIn.customerId, name: signedIn.name, slug: pageSlug }, chatId, { body: input.message });
-    return { session: null, chatId, slug: pageSlug };
-  }
 
   const since = new Date(Date.now() - 86_400_000).toISOString();
   const { count } = await db().from("business_leads").select("id", { count: "exact", head: true }).eq("tenant_id", at.studio.id).gte("created_at", since);
@@ -85,17 +89,19 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
   // A number the business already has signs in by itself on its page (studio-portal: signIn), so writing does too.
   const session = await portal.openDevice(at.studio.id, customer.id);
   const chatId = await upsertChat(at.studio.id, customer.id, null);
+  // The lead first, so Alexis (who answers right after the message) knows they're one, and from which ad.
+  await recordLead(at.studio.id, customer.id, chatId, input.via, input.via === "ad" ? (input.ad ?? null) : null, isNew);
   await send({ side: "customer", studio: at.studio, customerId: customer.id, name: customer.name, slug: pageSlug }, chatId, { body: input.message });
-
-  const openSince = new Date(Date.now() - LEAD_DAYS * 86_400_000).toISOString();
-  const { data: open } = await db().from("business_leads").select("id").eq("tenant_id", at.studio.id).eq("customer_id", customer.id).is("lost_at", null).gte("created_at", openSince).limit(1);
-  if (!open?.length) {
-    const { error } = await db()
-      .from("business_leads")
-      .insert({ tenant_id: at.studio.id, customer_id: customer.id, chat_id: chatId, source: input.via, ad_ref: input.via === "ad" ? (input.ad ?? null) : null, is_new: isNew });
-    if (error) console.error("leads: couldn't record the lead:", error.message);
-  }
   return { session, chatId, slug: pageSlug };
+}
+
+/** A lead starts unless this client has one open. */
+async function recordLead(tenantId: string, customerId: string, chatId: string, source: "page" | "ad", adRef: string | null, isNew: boolean): Promise<void> {
+  const openSince = new Date(Date.now() - LEAD_DAYS * 86_400_000).toISOString();
+  const { data: open } = await db().from("business_leads").select("id").eq("tenant_id", tenantId).eq("customer_id", customerId).is("lost_at", null).gte("created_at", openSince).limit(1);
+  if (open?.length) return;
+  const { error } = await db().from("business_leads").insert({ tenant_id: tenantId, customer_id: customerId, chat_id: chatId, source, ad_ref: adRef, is_new: isNew });
+  if (error) console.error("leads: couldn't record the lead:", error.message);
 }
 
 // ── The business's list ──────────────────────────────────────────────────

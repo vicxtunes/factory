@@ -12,6 +12,8 @@ import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
 import { toast } from "@repo/ui/Toaster";
+import { MobileMoneyPay } from "@repo/ui/wallet/MobileMoneyPay";
+import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
 import type { ProductionStatus } from "@repo/lib/types";
@@ -25,6 +27,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "n
 
 /** Each status as the app's glowing badge: running green, in review violet, paused grey, stopped/rejected red. */
 const BADGE: Record<AdStatus, { status: ProductionStatus; late: boolean }> = {
+  awaiting_payment: { status: "not_started", late: false },
   starting: { status: "quality_check", late: false },
   in_review: { status: "quality_check", late: false },
   running: { status: "ready_for_pickup", late: false },
@@ -259,6 +262,9 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
 
   const price = adPrice(daily, days, info.feePercent);
   const short = !info.practice && info.balance !== null && info.balance < price.total;
+  // How it's paid (owner, 2026-11-29): the Aming card, or MTN / Airtel through HivePay.
+  const [payBy, setPayBy] = useState<"card" | "mtn" | "airtel">("mtn");
+  const [waiting, setWaiting] = useState<{ id: string; total: number } | null>(null);
 
   function submit() {
     setError(null);
@@ -268,11 +274,24 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
     if (daily < info.minDaily) return setError(`The smallest daily budget is ${ugx(info.minDaily)}.`);
     if (!photo) return steps.go(0);
     setPending(true);
-    void startAd({ serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id, places, ageMin, ageMax, gender, interests, dailyBudget: daily, days }).then((res) => {
+    if (!info.practice && payBy === "card" && short) return setError(`There isn't ${ugx(price.total)} on your Aming card. Pay with MTN or Airtel.`);
+    void startAd({ serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id, places, ageMin, ageMax, gender, interests, dailyBudget: daily, days, pay: payBy === "card" ? "card" : "mobile" }).then((res) => {
       setPending(false);
-      if (res.ok) onStarted();
-      else setError(res.error);
+      if (!res.ok) return setError(res.error);
+      if (res.data!.awaitingPayment) setWaiting({ id: res.data!.id, total: res.data!.total });
+      else onStarted();
     });
+  }
+
+  if (waiting && payBy !== "card") {
+    return (
+      <FormSheet open onClose={onClose} title="Pay for your ad">
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Meta checked your ad and it&apos;s fine. Approve {ugx(waiting.total)} on your phone; the ad goes to Meta the moment it&apos;s paid. Your receipt comes in your Aming chat.</p>
+          <MobileMoneyPay amount={waiting.total} network={payBy} start={(phone) => payAdWithMobileMoney(waiting.id, phone)} onDone={onStarted} />
+        </div>
+      </FormSheet>
+    );
   }
 
   return (
@@ -397,13 +416,37 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
                   <dd className="tnum">{ugx(price.fee)}</dd>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1.5 font-bold">
-                  <dt>From your Aming card</dt>
+                  <dt>Total</dt>
                   <dd className="tnum">{info.practice ? <s className="text-muted">{ugx(price.total)}</s> : ugx(price.total)}</dd>
                 </div>
                 {info.practice ? <p className="pt-1 text-xs font-medium text-warning-700 dark:text-warning-500">Practice: nothing is taken from your card.</p> : null}
-                {info.balance !== null && !info.practice ? <p className={`pt-1 text-xs ${short ? "text-error-600" : "text-muted"}`}>On your card: {ugx(info.balance)}{short ? " — add money with MTN or Airtel first" : ""}</p> : null}
                 <p className="pt-1 text-xs text-muted">What isn&apos;t spent comes back when it ends. No messages after a while: it stops by itself.</p>
               </dl>
+              {info.practice ? null : (
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted">Pay with</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ["mtn", "MTN", null],
+                        ["airtel", "Airtel", null],
+                        ["card", "Aming card", info.balance !== null ? ugx(info.balance) : null],
+                      ] as const
+                    ).map(([key, label, sub]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPayBy(key)}
+                        className={`min-h-12 rounded-xl border px-2 text-sm font-semibold ${payBy === key ? "border-brand-500 bg-brand-25 text-brand-700 dark:bg-brand-500/10" : "border-border"}`}
+                      >
+                        {label}
+                        {sub ? <span className={`block text-[11px] font-normal tnum ${key === "card" && short ? "text-error-600" : "text-muted"}`}>{sub}</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="pt-1.5 text-xs text-muted">{payBy === "card" ? "Taken from your Aming card when you start." : "Through HivePay: approve the prompt on your phone, then the ad goes to Meta."}</p>
+                </div>
+              )}
             </div>
             <Preview pageName={info.pageName} photo={photo?.url ?? null} title={title} body={body} />
           </div>
