@@ -407,16 +407,8 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
                 </div>
               </div>
               <dl className="space-y-1.5 rounded-2xl bg-background p-4 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted">Ad budget</dt>
-                  <dd className="tnum">{ugx(price.budget)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted">Aming fee ({info.feePercent}%)</dt>
-                  <dd className="tnum">{ugx(price.fee)}</dd>
-                </div>
-                <div className="flex justify-between border-t border-border pt-1.5 font-bold">
-                  <dt>Total</dt>
+                <div className="flex justify-between font-bold">
+                  <dt>Total for {days} days</dt>
                   <dd className="tnum">{info.practice ? <s className="text-muted">{ugx(price.total)}</s> : ugx(price.total)}</dd>
                 </div>
                 {info.practice ? <p className="pt-1 text-xs font-medium text-warning-700 dark:text-warning-500">Practice: nothing is taken from your card.</p> : null}
