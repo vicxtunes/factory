@@ -423,7 +423,11 @@ async function announce(row: repo.CollectionRow): Promise<void> {
   // A vendor job paid in: the vendor hears they can go ahead (loaded here: vendors uses the wallet too).
   if (row.vendor_job_id) return (await import("@repo/lib/vendors/server")).vendorJobs.paidIn(row.vendor_job_id);
   // An ad paid by mobile money: it's on the owner's Aming card now; the ad takes it and goes to Meta.
-  if (row.studio_ad_id) return (await import("@repo/lib/ads/server")).adPaidIn(row.studio_ad_id);
+  // (A plain top-up has no order of any kind, so only then is it worth asking.)
+  if (!row.order_id && !row.order_ids && !row.product_request_id && !row.booking_id && !row.billing_document_id) {
+    const adId = await repo.collectionAd(row.id);
+    if (adId) return (await import("@repo/lib/ads/server")).adPaidIn(adId);
+  }
   // A business's customer: the owner hears it's on their Business card.
   if (row.product_request_id) return notifier.studioCustomerPaid(row.client_id, row.amount, "an order");
   if (row.booking_id) return notifier.studioCustomerPaid(row.client_id, row.amount, "a booking");
