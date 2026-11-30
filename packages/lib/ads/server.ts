@@ -217,7 +217,7 @@ export async function searchInterests(q: string): Promise<AdInterest[]> {
 }
 
 /** Photos the business may advertise with: its public albums and its services' galleries. */
-export async function adPhotos(studio: Studio): Promise<{ albumId: string; title: string; photos: { id: string; thumbUrl: string }[] }[]> {
+export async function adPhotos(studio: Studio): Promise<{ albumId: string; title: string; photos: { id: string; thumbUrl: string; largeUrl: string }[] }[]> {
   const scope = studioScope(studio);
   const services = (await offerings.showroom(scope, "service")).flatMap((c) => c.services);
   const galleries = (await Promise.all(services.slice(0, 20).map((s) => photos.serviceGallery(scope, s.id)))).filter((a): a is NonNullable<typeof a> => !!a);
@@ -225,12 +225,46 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
   const out = [];
   for (const a of albums) {
     const list = await photos.photos(scope, a.id);
-    if (list.length) out.push({ albumId: a.id, title: a.title, photos: list.slice(0, 24).map((p) => ({ id: p.id, thumbUrl: p.thumbUrl })) });
+    if (list.length) out.push({ albumId: a.id, title: a.title, photos: list.slice(0, 24).map((p) => ({ id: p.id, thumbUrl: p.thumbUrl, largeUrl: p.largeUrl })) });
   }
   return out;
 }
 
-/** Where an ad leads: the business's page or a service's, marked as this ad's (Message us counts the lead as its). */
+/** What a price-list flyer is made from (owner, 2026-12-01): the business, its logo, and each service's packages. */
+export interface PriceListData {
+  studioName: string;
+  logoUrl: string | null;
+  services: { slug: string; name: string; description: string | null; packages: { name: string; price: string; inclusions: string[]; note: string | null }[] }[];
+}
+
+/** Short price for a flyer: UGX 350K, UGX 1.5M. */
+const shortPrice = (currency: string, n: number) => {
+  const cut = (v: number) => (Math.round(v * 10) / 10).toString();
+  return `${currency} ${n >= 1_000_000 ? `${cut(n / 1_000_000)}M` : n >= 1_000 ? `${cut(n / 1_000)}K` : n.toLocaleString("en-UG")}`;
+};
+
+export async function priceListData(studio: Studio): Promise<PriceListData> {
+  const scope = studioScope(studio);
+  const { studioAccess } = await import("@repo/lib/studio-access/server");
+  const [cats, logoUrl] = await Promise.all([offerings.showroom(scope, "service"), studioAccess.logoUrl(studio.logoKey)]);
+  return {
+    studioName: studio.name,
+    logoUrl,
+    services: cats
+      .flatMap((c) => c.services)
+      .map((sv) => ({
+        slug: sv.slug,
+        name: sv.name,
+        description: sv.description,
+        packages: sv.packages
+          .filter((p) => !p.archivedAt)
+          .sort((a, b) => a.position - b.position)
+          .map((p) => ({ name: p.name, price: shortPrice(scope.currency, p.price), inclusions: p.inclusions.filter((x) => x.trim()).slice(0, 4), note: p.description?.trim() || null })),
+      }))
+      .filter((sv) => sv.packages.length),
+  };
+}
+
 /** Where an ad leads: its chat room on the business's page, Alexis ready with the ad pinned (owner, 2026-11-29). */
 const adLink = (slug: string, adId: string) => clientUrl(`/${slug}/ad/${adId}`);
 

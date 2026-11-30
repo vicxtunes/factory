@@ -40,6 +40,11 @@ export async function adServices(): Promise<Result<{ slug: string; name: string 
   });
 }
 
+/** The business's services, packages and logo, for the price-list flyer. Any business with Ads may make one. */
+export async function priceList(): Promise<Result<ads.PriceListData>> {
+  return runAction("ads", async () => ads.priceListData((await business()).studio));
+}
+
 export async function findPlaces(q: string): Promise<Result<AdPlace[]>> {
   return runAction("ads", async () => {
     await business();
