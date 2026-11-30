@@ -49,6 +49,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   const [focus, setFocus] = useState(1);
   const [zoom, setZoom] = useState(1.4);
   const [showName, setShowName] = useState(false);
+  const [logoWhite, setLogoWhite] = useState(true);
   const [note, setNote] = useState("");
   const [images, setImages] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null }>({ photo: null, logo: null });
   const [font, setFont] = useState<string | null>(null);
@@ -88,7 +89,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
     };
   }, [photo?.largeUrl, data?.logoUrl]);
 
-  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, zoom, showName, font } : null;
+  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, zoom, showName, logoWhite, font } : null;
 
   useEffect(() => {
     if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo);
@@ -167,10 +168,26 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
             </Field>
           </div>
           {data?.logoUrl ? (
-            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} />
-              Show the name beside the logo
-            </label>
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted">Logo</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    [true, "White"],
+                    [false, "Original colours"],
+                  ] as const
+                ).map(([white, label]) => (
+                  <button key={label} type="button" onClick={() => setLogoWhite(white)} className={`min-h-10 rounded-xl border text-sm font-medium ${logoWhite === white ? "border-brand-500 bg-brand-25 text-brand-700 dark:bg-brand-500/10" : "border-border"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} />
+                Show the name beside the logo
+              </label>
+              <p className="text-xs text-muted">Sharpest with a large PNG logo on a see-through background.</p>
+            </div>
           ) : null}
           <div>
             <p className="mb-2 text-xs font-medium text-muted">Colour</p>

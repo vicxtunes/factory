@@ -24,6 +24,8 @@ export type Spec = {
   zoom: number;
   /** The name beside the logo (off when the logo already says it). */
   showName: boolean;
+  /** The logo in one colour, white like the words (owner, 2026-12-01), or as uploaded. */
+  logoWhite: boolean;
   font: string;
 };
 
@@ -70,6 +72,51 @@ function tabLines(ctx: CanvasRenderingContext2D, name: string, max: number, gap:
   return best;
 }
 
+const whiteLogos = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+
+/**
+ * The logo in white, one colour. A PNG with see-through parts keeps its shape; a logo on a
+ * plain background (read from its corners) loses the background and the rest turns white.
+ */
+export function whiteLogo(logo: ImageBitmap): HTMLCanvasElement {
+  const done = whiteLogos.get(logo);
+  if (done) return done;
+  const c = document.createElement("canvas");
+  c.width = logo.width;
+  c.height = logo.height;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(logo, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const at = (x: number, y: number) => (y * c.width + x) * 4;
+  // The background: the commonest colour round the edge (a corner can be part of the logo).
+  const edge: number[] = [];
+  for (let x = 0; x < c.width; x++) edge.push(at(x, 0), at(x, c.height - 1));
+  for (let y = 1; y < c.height - 1; y++) edge.push(at(0, y), at(c.width - 1, y));
+  const seeThrough = edge.filter((i) => d[i + 3]! < 128).length > edge.length / 4;
+  const counts = new Map<string, number[]>();
+  for (const i of edge) {
+    const key = `${d[i]! >> 4},${d[i + 1]! >> 4},${d[i + 2]! >> 4}`;
+    counts.set(key, [...(counts.get(key) ?? []), i]);
+  }
+  const common = [...counts.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+  const bg = [0, 1, 2].map((k) => common.reduce((sum, i) => sum + d[i + k]!, 0) / Math.max(1, common.length));
+  for (let i = 0; i < d.length; i += 4) {
+    let a: number;
+    if (seeThrough) a = d[i + 3]!;
+    else {
+      // How far from the background colour: near it is background, far is the logo; a soft edge between.
+      const dist = Math.hypot(d[i]! - bg[0]!, d[i + 1]! - bg[1]!, d[i + 2]! - bg[2]!);
+      a = Math.max(0, Math.min(255, ((dist - 40) / 50) * 255));
+    }
+    d[i] = d[i + 1] = d[i + 2] = 255;
+    d[i + 3] = a;
+  }
+  ctx.putImageData(img, 0, 0);
+  whiteLogos.set(logo, c);
+  return c;
+}
+
 export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo: ImageBitmap | null, logo: ImageBitmap | null): void {
   const height = Math.round((width * H) / W);
   canvas.width = width;
@@ -113,7 +160,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
     const lh = 96;
     const lw = Math.min(260, (logo.width / logo.height) * lh);
     const drawnH = (lw / logo.width) * logo.height;
-    ctx.drawImage(logo, x0, 80 + (lh - drawnH) / 2, lw, drawnH);
+    ctx.drawImage(spec.logoWhite ? whiteLogo(logo) : logo, x0, 80 + (lh - drawnH) / 2, lw, drawnH);
     nameX = x0 + lw + 22;
   }
   if (!logo || spec.showName) {
