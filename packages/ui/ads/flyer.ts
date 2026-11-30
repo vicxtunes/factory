@@ -18,8 +18,12 @@ export type Spec = {
   service: Service;
   note: string;
   accent: Accent;
-  /** Where the photo sits across: 0 its left edge, 1 its right. */
+  /** Moves the photo across: 1 slides it (and the person in it) as far right as it goes, 0 as far left. */
   focus: number;
+  /** How much bigger than just covering (1–2), so a photo can be pushed to the right. */
+  zoom: number;
+  /** The name beside the logo (off when the logo already says it). */
+  showName: boolean;
   font: string;
 };
 
@@ -82,11 +86,12 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
   ctx.fillStyle = "#1c0b04";
   ctx.fillRect(0, 0, W, H);
   if (photo) {
-    const scale = Math.max(W / photo.width, H / photo.height);
+    const scale = Math.max(W / photo.width, H / photo.height) * Math.min(2, Math.max(1, spec.zoom));
     const pw = photo.width * scale;
     const ph = photo.height * scale;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(photo, (W - pw) * spec.focus, (H - ph) / 2, pw, ph);
+    // Across where asked; up and down, kept nearer the top so heads stay in.
+    ctx.drawImage(photo, (W - pw) * (1 - spec.focus), (H - ph) * 0.3, pw, ph);
   }
   const left = ctx.createLinearGradient(0, 0, W * 0.72, 0);
   left.addColorStop(0, "rgba(28,10,4,0.9)");
@@ -111,9 +116,11 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
     ctx.drawImage(logo, x0, 80 + (lh - drawnH) / 2, lw, drawnH);
     nameX = x0 + lw + 22;
   }
-  ctx.font = f(500, logo ? 50 : 60);
-  const nameLines = wrap(ctx, spec.studioName, W * 0.6 - nameX, 0).slice(0, 2);
-  nameLines.forEach((l, i) => ctx.fillText(l, nameX, 128 + 18 - (nameLines.length - 1) * 28 + i * 56));
+  if (!logo || spec.showName) {
+    ctx.font = f(500, logo ? 50 : 60);
+    const nameLines = wrap(ctx, spec.studioName, W * 0.6 - nameX, 0).slice(0, 2);
+    nameLines.forEach((l, i) => ctx.fillText(l, nameX, 128 + 18 - (nameLines.length - 1) * 28 + i * 56));
+  }
 
   // The note at the foot: "Note:" in the colour, then the words, the first line sharing its row.
   const noteGap = 1.6;
