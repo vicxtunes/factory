@@ -75,7 +75,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
       setPhotoId(all[0]?.id ?? null);
     });
     const family = fontFamily();
-    void Promise.all([400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`)))
+    void Promise.all([300, 400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`)))
       .catch(() => {})
       .then(() => setFont(family));
   }, []);
