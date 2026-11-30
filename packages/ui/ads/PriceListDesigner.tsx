@@ -6,7 +6,6 @@ import { Button } from "@repo/ui/Button";
 import { Field, Select, TextArea } from "@repo/ui/Field";
 import { FormSheet } from "@repo/ui/FormSheet";
 import { Download, Megaphone } from "@repo/ui/social/editor/icons";
-import { readableUrl } from "@repo/ui/social/editor/model";
 import { toast } from "@repo/ui/Toaster";
 import { adFlyerAlbum, adPhotoChoices, priceList } from "@repo/lib/ads/actions";
 import { confirmPhotoUpload, startPhotoUpload } from "@repo/lib/photos/actions";
@@ -33,7 +32,8 @@ const DEFAULT_NOTE = "Each package can be made just for you. Message us to book 
 async function bitmap(url: string | null): Promise<ImageBitmap | null> {
   if (!url) return null;
   try {
-    const res = await fetch(readableUrl(url));
+    // The signed link as it is (adding ?read=1 breaks its signature: 403), straight from the network.
+    const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return null;
     return await createImageBitmap(await res.blob());
   } catch {
