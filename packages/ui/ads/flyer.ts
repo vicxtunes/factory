@@ -187,9 +187,12 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
     nameX = x0 + lw + 22;
   }
   if (!logo || spec.showName) {
-    ctx.font = f(300, logo ? 50 : 60);
-    const nameLines = wrap(ctx, spec.studioName, W * 0.6 - nameX, 0).slice(0, 2);
-    nameLines.forEach((l, i) => ctx.fillText(l, nameX, 128 + 18 - (nameLines.length - 1) * 28 + i * 56));
+    // Small and light (owner, 2026-12-01: "smaller, minimal"): the service's name is what reads first.
+    const size = logo ? 32 : 38;
+    const lineH = size * 1.2;
+    ctx.font = f(300, size);
+    const nameLines = wrap(ctx, spec.studioName, 400, 0).slice(0, 2);
+    nameLines.forEach((l, i) => ctx.fillText(l, nameX, 128 + size * 0.35 - ((nameLines.length - 1) * lineH) / 2 + i * lineH));
   }
 
   // The service it's for (owner, 2026-12-01: "how do people know which pack is this"), big, in the colour; shrinks to fit two lines.
