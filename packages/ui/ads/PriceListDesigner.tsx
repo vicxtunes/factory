@@ -11,7 +11,7 @@ import { toast } from "@repo/ui/Toaster";
 import { adPhotoChoices, priceList } from "@repo/lib/ads/actions";
 import type { PriceListData } from "@repo/lib/ads/server";
 
-import { ACCENTS, H, W, draw, type Accent, type Spec } from "./flyer";
+import { ACCENTS, H, W, draw, logoIsSymbol, type Accent, type Spec } from "./flyer";
 
 /**
  * A price-list flyer for one service (owner, 2026-12-01, from a flyer they liked): the business's
@@ -22,6 +22,8 @@ import { ACCENTS, H, W, draw, type Accent, type Spec } from "./flyer";
  */
 
 type Photo = { id: string; thumbUrl: string; largeUrl: string };
+
+const DEFAULT_NOTE = "Each package can be made just for you. Message us to book your date.";
 
 async function bitmap(url: string | null): Promise<ImageBitmap | null> {
   if (!url) return null;
@@ -49,7 +51,6 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   const [focus, setFocus] = useState(1);
   const [zoom, setZoom] = useState(1.4);
   const [showName, setShowName] = useState(false);
-  const [logoWhite, setLogoWhite] = useState(true);
   const [note, setNote] = useState("");
   const [images, setImages] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null }>({ photo: null, logo: null });
   const [font, setFont] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
       const first = r.data!.services[0];
       if (first) {
         setServiceSlug(first.slug);
-        setNote(first.description ?? "");
+        setNote(first.description || DEFAULT_NOTE);
       }
     });
     void adPhotoChoices().then((r) => {
@@ -83,13 +84,18 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([bitmap(photo?.largeUrl ?? null), bitmap(data?.logoUrl ?? null)]).then(([p, l]) => live && setImages({ photo: p, logo: l }));
+    void Promise.all([bitmap(photo?.largeUrl ?? null), bitmap(data?.logoUrl ?? null)]).then(([p, l]) => {
+      if (!live) return;
+      setImages({ photo: p, logo: l });
+      // The name beside a logo that's only a symbol; not beside one that already says it.
+      if (l && !images.logo) setShowName(logoIsSymbol(l));
+    });
     return () => {
       live = false;
     };
   }, [photo?.largeUrl, data?.logoUrl]);
 
-  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, zoom, showName, logoWhite, font } : null;
+  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, zoom, showName, font } : null;
 
   useEffect(() => {
     if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo);
@@ -137,7 +143,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
               value={serviceSlug}
               onChange={(e) => {
                 setServiceSlug(e.target.value);
-                setNote(data?.services.find((s) => s.slug === e.target.value)?.description ?? "");
+                setNote(data?.services.find((s) => s.slug === e.target.value)?.description || DEFAULT_NOTE);
               }}
             >
               {(data?.services ?? []).map((s) => (
@@ -169,19 +175,6 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
           </div>
           {data?.logoUrl ? (
             <div>
-              <p className="mb-2 text-xs font-medium text-muted">Logo</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    [true, "White"],
-                    [false, "Original colours"],
-                  ] as const
-                ).map(([white, label]) => (
-                  <button key={label} type="button" onClick={() => setLogoWhite(white)} className={`min-h-10 rounded-xl border text-sm font-medium ${logoWhite === white ? "border-brand-500 bg-brand-25 text-brand-700 dark:bg-brand-500/10" : "border-border"}`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
               <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
                 <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} />
                 Show the name beside the logo
