@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonClass } from "@repo/ui/Button";
 import { FormSheet } from "@repo/ui/FormSheet";
 import { ProgressBar } from "@repo/ui/ProgressBar";
-import { Beaker, Calendar, Sparkle, Close, Chat, CheckCircle, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
+import { Beaker, Calendar, FileText, Sparkle, Close, Chat, CheckCircle, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
 import { StatCard } from "@repo/ui/StatCard";
 import { StatusGlowBadge } from "@repo/ui/StatusGlowBadge";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
@@ -13,6 +13,7 @@ import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
 import { toast } from "@repo/ui/Toaster";
 import { MobileMoneyPay } from "@repo/ui/wallet/MobileMoneyPay";
+import { PriceListDesigner } from "./PriceListDesigner";
 import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
@@ -44,6 +45,7 @@ export function StudioAds({ initial }: { initial: Info }) {
   const [info, setInfo] = useState<Info | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [designing, setDesigning] = useState(false);
 
   const load = useCallback(() => myAds().then((res) => (res.ok ? setInfo(res.data!) : setError(res.error))), []);
 
@@ -61,13 +63,22 @@ export function StudioAds({ initial }: { initial: Info }) {
           <h1 className="text-2xl font-bold">Ads</h1>
           <p className="text-sm text-muted">Facebook and Instagram</p>
         </div>
-        {info?.canStart ? (
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" />
-            {info.practice ? "New practice ad" : "New ad"}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {info ? (
+            <Button variant="secondary" onClick={() => setDesigning(true)}>
+              <FileText className="size-4" />
+              Price list flyer
+            </Button>
+          ) : null}
+          {info?.canStart ? (
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="size-4" />
+              {info.practice ? "New practice ad" : "New ad"}
+            </Button>
+          ) : null}
+        </div>
       </div>
+      {designing ? <PriceListDesigner onClose={() => setDesigning(false)} /> : null}
 
       {info?.practice ? (
         <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-theme-xs">
