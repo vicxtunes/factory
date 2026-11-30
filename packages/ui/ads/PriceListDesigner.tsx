@@ -43,6 +43,7 @@ function fontFamily(): string {
 
 export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   const preview = useRef<HTMLCanvasElement>(null);
+  const nameChosen = useRef(false);
   const [data, setData] = useState<PriceListData | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [serviceSlug, setServiceSlug] = useState("");
@@ -88,7 +89,10 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
       if (!live) return;
       setImages({ photo: p, logo: l });
       // The name beside a logo that's only a symbol; not beside one that already says it.
-      if (l && !images.logo) setShowName(logoIsSymbol(l));
+      if (l && !nameChosen.current) {
+        nameChosen.current = true;
+        setShowName(logoIsSymbol(l));
+      }
     });
     return () => {
       live = false;
