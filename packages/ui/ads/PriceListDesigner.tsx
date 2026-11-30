@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@repo/ui/Button";
 import { Field, Select, TextArea } from "@repo/ui/Field";
 import { FormSheet } from "@repo/ui/FormSheet";
-import { Download } from "@repo/ui/social/editor/icons";
+import { Download, Megaphone } from "@repo/ui/social/editor/icons";
 import { readableUrl } from "@repo/ui/social/editor/model";
 import { toast } from "@repo/ui/Toaster";
-import { adPhotoChoices, priceList } from "@repo/lib/ads/actions";
+import { adFlyerAlbum, adPhotoChoices, priceList } from "@repo/lib/ads/actions";
+import { confirmPhotoUpload, startPhotoUpload } from "@repo/lib/photos/actions";
+import { putSigned, resizeForUpload } from "../photos/browser";
 import type { PriceListData } from "@repo/lib/ads/server";
 
 import { ACCENTS, H, W, draw, logoIsSymbol, type Accent, type Spec } from "./flyer";
@@ -18,10 +20,13 @@ import { ACCENTS, H, W, draw, logoIsSymbol, type Accent, type Spec } from "./fly
  * photo full bleed with the subject on the right, a dark wash on the left, its logo and name, up
  * to three packages as coloured tabs with what each includes and a big price, and a note at the
  * bottom. Drawn in the browser at any size from one 1080 × 1350 layout: 8K (7680 × 9600) to
- * download and print, 1080 × 1350 for a Facebook / Instagram ad.
+ * download and print, 1080 × 1350 for a Facebook / Instagram ad. A flyer is made from every photo on
+ * the service's page to pick the best (owner, 2026-12-01), then downloaded or used as an ad.
  */
 
 type Photo = { id: string; thumbUrl: string; largeUrl: string };
+/** A flyer saved into the business's "Ad flyers" album, for the new-ad form. */
+export type FlyerForAd = { albumId: string; id: string; url: string; serviceSlug: string };
 
 const DEFAULT_NOTE = "Each package can be made just for you. Message us to book your date.";
 
@@ -41,11 +46,32 @@ function fontFamily(): string {
   return v || "sans-serif";
 }
 
-export function PriceListDesigner({ onClose }: { onClose: () => void }) {
+/** One photo's flyer, small, to pick from. */
+function MiniFlyer({ spec, photo, logo, chosen, onPick }: { spec: Spec; photo: Photo; logo: ImageBitmap | null; chosen: boolean; onPick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [pic, setPic] = useState<ImageBitmap | null>(null);
+  useEffect(() => {
+    let live = true;
+    void bitmap(photo.thumbUrl).then((b) => live && setPic(b));
+    return () => {
+      live = false;
+    };
+  }, [photo.thumbUrl]);
+  useEffect(() => {
+    if (pic && ref.current) draw(ref.current, 300, spec, pic, logo);
+  });
+  return (
+    <button type="button" onClick={onPick} aria-label="Use this flyer" className={`overflow-hidden rounded-lg ring-offset-2 ring-offset-surface ${chosen ? "ring-3 ring-brand-500" : "hover:opacity-80"}`}>
+      {pic ? <canvas ref={ref} className="block aspect-[4/5] w-full" /> : <div className="aspect-[4/5] w-full animate-pulse bg-gray-100 dark:bg-white/5" />}
+    </button>
+  );
+}
+
+export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const nameChosen = useRef(false);
   const [data, setData] = useState<PriceListData | null>(null);
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [albumPhotos, setAlbumPhotos] = useState<Photo[]>([]);
   const [serviceSlug, setServiceSlug] = useState("");
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [accent, setAccent] = useState<Accent>("Orange");
@@ -66,14 +92,11 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
       if (first) {
         setServiceSlug(first.slug);
         setNote(first.description || DEFAULT_NOTE);
+        setPhotoId(first.photos[0]?.id ?? null);
       }
     });
-    void adPhotoChoices().then((r) => {
-      if (!r.ok) return;
-      const all = r.data!.flatMap((a) => a.photos);
-      setPhotos(all);
-      setPhotoId(all[0]?.id ?? null);
-    });
+    // For a service with no photos on its page: the business's albums.
+    void adPhotoChoices().then((r) => r.ok && setAlbumPhotos(r.data!.flatMap((a) => a.photos)));
     const family = fontFamily();
     void Promise.all([300, 400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`)))
       .catch(() => {})
@@ -81,7 +104,8 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   }, []);
 
   const service = data?.services.find((s) => s.slug === serviceSlug) ?? null;
-  const photo = photos.find((p) => p.id === photoId) ?? null;
+  const photos = service?.photos.length ? service.photos : albumPhotos;
+  const photo = photos.find((p) => p.id === photoId) ?? photos[0] ?? null;
 
   useEffect(() => {
     let live = true;
@@ -104,6 +128,30 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo);
   });
+
+  async function useAsAd() {
+    if (!spec || !onUseAsAd) return;
+    setSaving("ad");
+    try {
+      const canvas = document.createElement("canvas");
+      draw(canvas, 1080, spec, images.photo, images.logo);
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.92));
+      if (!blob) throw new Error("This device couldn't make the flyer.");
+      const r = await resizeForUpload(new File([blob], "flyer.jpg", { type: "image/jpeg" }));
+      const album = await adFlyerAlbum();
+      if (!album.ok) throw new Error(album.error);
+      const start = await startPhotoUpload({ albumId: album.data!, files: [{ largeBytes: r.large.size, thumbBytes: r.thumb.size }] });
+      if (!start.ok) throw new Error(start.error);
+      const ticket = start.data![0]!;
+      await Promise.all([putSigned(ticket.largeUrl, r.large, () => {}), putSigned(ticket.thumbUrl, r.thumb, () => {})]);
+      const done = await confirmPhotoUpload({ albumId: album.data!, photoId: ticket.photoId, width: r.width, height: r.height, caption: `${spec.service.name} price list` });
+      if (!done.ok) throw new Error(done.error);
+      onUseAsAd({ albumId: album.data!, id: ticket.photoId, url: URL.createObjectURL(r.thumb), serviceSlug });
+    } catch (e) {
+      toast.error("The flyer couldn't be saved for the ad", { description: e instanceof Error ? e.message : "Try again." });
+      setSaving(null);
+    }
+  }
 
   async function save(width: number, label: string) {
     if (!spec || !data) return;
@@ -146,8 +194,10 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
             <Select
               value={serviceSlug}
               onChange={(e) => {
+                const next = data?.services.find((s) => s.slug === e.target.value);
                 setServiceSlug(e.target.value);
-                setNote(data?.services.find((s) => s.slug === e.target.value)?.description || DEFAULT_NOTE);
+                setNote(next?.description || DEFAULT_NOTE);
+                setPhotoId(next?.photos[0]?.id ?? null);
               }}
             >
               {(data?.services ?? []).map((s) => (
@@ -158,17 +208,6 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
           {service && service.packages.length > 3 ? <p className="-mt-2 text-xs text-muted">The first 3 packages show.</p> : null}
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted">Photo</p>
-            <div className="grid max-h-40 grid-cols-5 gap-1.5 overflow-y-auto">
-              {photos.map((p) => (
-                <button key={p.id} type="button" onClick={() => setPhotoId(p.id)} className={`aspect-square overflow-hidden rounded-lg ring-offset-2 ring-offset-surface ${photoId === p.id ? "ring-3 ring-brand-500" : "hover:opacity-80"}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo */}
-                  <img src={p.thumbUrl} alt="" className="size-full object-cover" />
-                </button>
-              ))}
-            </div>
-          </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Photo across" hint="Put the person on the right.">
               <input type="range" min={0} max={1} step={0.01} value={focus} onChange={(e) => setFocus(Number(e.target.value))} className="w-full accent-brand-500" />
@@ -217,10 +256,27 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
                 For ads
               </Button>
             </div>
+            {onUseAsAd ? (
+              <Button variant="secondary" disabled={!spec || !!saving} loading={saving === "ad"} onClick={useAsAd}>
+                <Megaphone className="size-4" /> Use as ad
+              </Button>
+            ) : null}
             <p className="text-xs text-muted">8K is 7680 × 9600, for print. The words and shapes are sharp at any size; the photo is as sharp as the one you uploaded.</p>
           </div>
         </div>
       </div>
+      {spec && photos.length ? (
+        <div className="mt-6">
+          <p className="mb-2 text-sm font-semibold">
+            Pick one <span className="font-normal text-muted">· {photos.length} flyer{photos.length === 1 ? "" : "s"}</span>
+          </p>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {photos.map((p) => (
+              <MiniFlyer key={p.id} spec={spec} photo={p} logo={images.logo} chosen={photo?.id === p.id} onPick={() => setPhotoId(p.id)} />
+            ))}
+          </div>
+        </div>
+      ) : null}
     </FormSheet>
   );
 }

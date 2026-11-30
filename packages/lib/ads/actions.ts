@@ -45,6 +45,11 @@ export async function priceList(): Promise<Result<ads.PriceListData>> {
   return runAction("ads", async () => ads.priceListData((await business()).studio));
 }
 
+/** Where a flyer goes to be used as an ad: the business's private "Ad flyers" album. */
+export async function adFlyerAlbum(): Promise<Result<string>> {
+  return runAction("ads", async () => ads.flyerAlbum((await business()).studio));
+}
+
 export async function findPlaces(q: string): Promise<Result<AdPlace[]>> {
   return runAction("ads", async () => {
     await business();

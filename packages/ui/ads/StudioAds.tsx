@@ -13,7 +13,7 @@ import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
 import { toast } from "@repo/ui/Toaster";
 import { MobileMoneyPay } from "@repo/ui/wallet/MobileMoneyPay";
-import { PriceListDesigner } from "./PriceListDesigner";
+import { PriceListDesigner, type FlyerForAd } from "./PriceListDesigner";
 import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
@@ -46,6 +46,7 @@ export function StudioAds({ initial }: { initial: Info }) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [designing, setDesigning] = useState(false);
+  const [flyer, setFlyer] = useState<FlyerForAd | null>(null);
 
   const load = useCallback(() => myAds().then((res) => (res.ok ? setInfo(res.data!) : setError(res.error))), []);
 
@@ -78,7 +79,20 @@ export function StudioAds({ initial }: { initial: Info }) {
           ) : null}
         </div>
       </div>
-      {designing ? <PriceListDesigner onClose={() => setDesigning(false)} /> : null}
+      {designing ? (
+        <PriceListDesigner
+          onClose={() => setDesigning(false)}
+          onUseAsAd={
+            info?.canStart
+              ? (f) => {
+                  setDesigning(false);
+                  setFlyer(f);
+                  setCreating(true);
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       {info?.practice ? (
         <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-theme-xs">
@@ -124,9 +138,14 @@ export function StudioAds({ initial }: { initial: Info }) {
       {creating && info ? (
         <NewAd
           info={info}
-          onClose={() => setCreating(false)}
+          flyer={flyer}
+          onClose={() => {
+            setCreating(false);
+            setFlyer(null);
+          }}
           onStarted={() => {
             setCreating(false);
+            setFlyer(null);
             if (info.practice) toast.success("Practice ad started", { description: "Open its link, message your page, and watch the lead appear here." });
             else toast.success("Ad sent to Facebook", { description: "Meta reviews it, usually within a few hours. We'll tell you when it's live." });
             void load();
@@ -237,12 +256,12 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
 type Album = { albumId: string; title: string; photos: { id: string; thumbUrl: string }[] };
 const STEPS = ["Photo & words", "Who sees it", "Budget"] as const;
 
-function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; onStarted: () => void }) {
+function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerForAd | null; onClose: () => void; onStarted: () => void }) {
   const steps = useSteps(STEPS.length, false);
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [services, setServices] = useState<{ slug: string; name: string }[]>([]);
-  const [service, setService] = useState("");
-  const [photo, setPhoto] = useState<{ albumId: string; id: string; url: string } | null>(null);
+  const [service, setService] = useState(flyer?.serviceSlug ?? "");
+  const [photo, setPhoto] = useState<{ albumId: string; id: string; url: string } | null>(flyer);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [places, setPlaces] = useState<AdPlace[]>([]);
@@ -267,9 +286,11 @@ function NewAd({ info, onClose, onStarted }: { info: Info; onClose: () => void; 
   }
 
   useEffect(() => {
-    void adPhotoChoices().then((r) => setAlbums(r.ok ? r.data! : []));
+    // A flyer just made shows first, chosen.
+    const made: Album[] = flyer ? [{ albumId: flyer.albumId, title: "Your flyer", photos: [{ id: flyer.id, thumbUrl: flyer.url }] }] : [];
+    void adPhotoChoices().then((r) => setAlbums([...made, ...(r.ok ? r.data! : [])]));
     void adServices().then((r) => (r.ok ? setServices(r.data!) : null));
-  }, []);
+  }, [flyer]);
 
   const price = adPrice(daily, days, info.feePercent);
   const short = !info.practice && info.balance !== null && info.balance < price.total;

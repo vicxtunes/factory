@@ -234,7 +234,14 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
 export interface PriceListData {
   studioName: string;
   logoUrl: string | null;
-  services: { slug: string; name: string; description: string | null; packages: { name: string; price: string; inclusions: string[]; note: string | null }[] }[];
+  services: {
+    slug: string;
+    name: string;
+    description: string | null;
+    packages: { name: string; price: string; inclusions: string[]; note: string | null }[];
+    /** The photos on the service's page: a flyer is made from each to choose from (owner, 2026-12-01). */
+    photos: { id: string; thumbUrl: string; largeUrl: string }[];
+  }[];
 }
 
 /** Short price for a flyer: UGX 350K, UGX 1.5M. */
@@ -247,12 +254,14 @@ export async function priceListData(studio: Studio): Promise<PriceListData> {
   const scope = studioScope(studio);
   const { studioAccess } = await import("@repo/lib/studio-access/server");
   const [cats, logoUrl] = await Promise.all([offerings.showroom(scope, "service"), studioAccess.logoUrl(studio.logoKey)]);
+  const all = cats.flatMap((c) => c.services);
+  const galleries = await Promise.all(all.map((sv) => photos.serviceGallery(scope, sv.id)));
+  const pics = await Promise.all(galleries.map((g) => (g ? photos.photos(scope, g.id) : [])));
   return {
     studioName: studio.name,
     logoUrl,
-    services: cats
-      .flatMap((c) => c.services)
-      .map((sv) => ({
+    services: all
+      .map((sv, i) => ({
         slug: sv.slug,
         name: sv.name,
         description: sv.description,
@@ -260,9 +269,17 @@ export async function priceListData(studio: Studio): Promise<PriceListData> {
           .filter((p) => !p.archivedAt)
           .sort((a, b) => a.position - b.position)
           .map((p) => ({ name: p.name, price: shortPrice(scope.currency, p.price), inclusions: p.inclusions.filter((x) => x.trim()).slice(0, 4), note: p.description?.trim() || null })),
+        photos: pics[i]!.slice(0, 30).map((p) => ({ id: p.id, thumbUrl: p.thumbUrl, largeUrl: p.largeUrl })),
       }))
       .filter((sv) => sv.packages.length),
   };
+}
+
+/** The private album a flyer is saved into to be used as an ad (made the first time). */
+export async function flyerAlbum(studio: Studio): Promise<string> {
+  const scope = studioScope(studio);
+  const found = (await photos.albums(scope)).find((a) => a.kind === "portfolio" && !a.isPublic && a.title === "Ad flyers");
+  return found?.id ?? photos.createAlbum(scope, { title: "Ad flyers", isPublic: false });
 }
 
 /** Where an ad leads: its chat room on the business's page, Alexis ready with the ad pinned (owner, 2026-11-29). */
