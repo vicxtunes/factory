@@ -187,10 +187,19 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
     nameX = x0 + lw + 22;
   }
   if (!logo || spec.showName) {
-    ctx.font = f(500, logo ? 50 : 60);
+    ctx.font = f(300, logo ? 50 : 60);
     const nameLines = wrap(ctx, spec.studioName, W * 0.6 - nameX, 0).slice(0, 2);
     nameLines.forEach((l, i) => ctx.fillText(l, nameX, 128 + 18 - (nameLines.length - 1) * 28 + i * 56));
   }
+
+  // The service it's for (owner, 2026-12-01: "how do people know which pack is this"), big, in the colour; shrinks to fit two lines.
+  let size = 76;
+  ctx.font = f(800, size);
+  while (size > 44 && wrap(ctx, spec.service.name, 470, 0).length > 2) ctx.font = f(800, (size -= 4));
+  const titleLines = wrap(ctx, spec.service.name, 470, 0).slice(0, 2);
+  ctx.fillStyle = light;
+  titleLines.forEach((l, i) => ctx.fillText(l, x0, 236 + size * 0.8 + i * size * 1.05));
+  const top = 236 + titleLines.length * size * 1.05 + 30;
 
   // The note at the foot: "Note:" in the colour, then the words, the first line sharing its row.
   const noteGap = 1.6;
@@ -217,9 +226,9 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
   const heightAt = (k: number) =>
     packs.reduce((sum, p) => sum + (92 + 20 + Math.min(p.inclusions.length, 4) * 36 + 8 + 104 + 30) * k, 0);
   let k = 1;
-  const room = bottom - 230;
+  const room = bottom - top;
   while (k > 0.5 && heightAt(k) > room) k -= 0.04;
-  let y = 230;
+  let y = top;
   for (const p of packs) {
     // The tab: a pill, square-ish on the left, round on the right.
     const tw = 340 * k;
