@@ -282,6 +282,10 @@ function metaAd(s: AdsSettings, studioName: string, a: MetaAdFields, run: { star
     adAccountId: s.adAccountId,
     name: `${studioName} · ${a.title}`.slice(0, 200),
     goal: "traffic",
+    // People who wait for the page to open, not the cheapest taps (the first real ad, 2026-11-30: 525 taps,
+    // most never saw the page, nobody wrote), and only on Facebook and Instagram, not in games and apps.
+    optimizationGoal: "LANDING_PAGE_VIEWS",
+    placements: { publisherPlatforms: ["facebook", "instagram"] },
     budgetAmount: fromShillings(a.budget, s.currency, rate),
     budgetType: "lifetime",
     startDate: run.startsAt.toISOString(),
