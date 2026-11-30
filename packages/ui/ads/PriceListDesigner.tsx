@@ -46,7 +46,9 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
   const [serviceSlug, setServiceSlug] = useState("");
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [accent, setAccent] = useState<Accent>("Orange");
-  const [focus, setFocus] = useState(0.7);
+  const [focus, setFocus] = useState(1);
+  const [zoom, setZoom] = useState(1.4);
+  const [showName, setShowName] = useState(false);
   const [note, setNote] = useState("");
   const [images, setImages] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null }>({ photo: null, logo: null });
   const [font, setFont] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
     };
   }, [photo?.largeUrl, data?.logoUrl]);
 
-  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, font } : null;
+  const spec: Spec | null = data && service && font ? { studioName: data.studioName, service, note, accent, focus, zoom, showName, font } : null;
 
   useEffect(() => {
     if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo);
@@ -156,9 +158,20 @@ export function PriceListDesigner({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </div>
-          <Field label="Photo position" hint="Slide so the person sits on the right.">
-            <input type="range" min={0} max={1} step={0.01} value={focus} onChange={(e) => setFocus(Number(e.target.value))} className="w-full accent-brand-500" />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Photo across" hint="Put the person on the right.">
+              <input type="range" min={0} max={1} step={0.01} value={focus} onChange={(e) => setFocus(Number(e.target.value))} className="w-full accent-brand-500" />
+            </Field>
+            <Field label="Photo size">
+              <input type="range" min={1} max={2} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-full accent-brand-500" />
+            </Field>
+          </div>
+          {data?.logoUrl ? (
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} />
+              Show the name beside the logo
+            </label>
+          ) : null}
           <div>
             <p className="mb-2 text-xs font-medium text-muted">Colour</p>
             <div className="flex gap-2">
