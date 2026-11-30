@@ -24,8 +24,6 @@ export type Spec = {
   zoom: number;
   /** The name beside the logo (off when the logo already says it). */
   showName: boolean;
-  /** The logo in one colour, white like the words (owner, 2026-12-01), or as uploaded. */
-  logoWhite: boolean;
   font: string;
 };
 
@@ -72,14 +70,14 @@ function tabLines(ctx: CanvasRenderingContext2D, name: string, max: number, gap:
   return best;
 }
 
-const whiteLogos = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+const cleaned = new WeakMap<ImageBitmap, HTMLCanvasElement>();
 
 /**
- * The logo in white, one colour. A PNG with see-through parts keeps its shape; a logo on a
- * plain background (read from its corners) loses the background and the rest turns white.
+ * The logo white, on a see-through background (owner, 2026-12-01: never a white box). A PNG with
+ * see-through parts keeps its shape; a logo on a plain background loses it and the rest turns white.
  */
-export function whiteLogo(logo: ImageBitmap): HTMLCanvasElement {
-  const done = whiteLogos.get(logo);
+export function cleanLogo(logo: ImageBitmap): HTMLCanvasElement {
+  const done = cleaned.get(logo);
   if (done) return done;
   const c = document.createElement("canvas");
   c.width = logo.width;
@@ -113,9 +111,33 @@ export function whiteLogo(logo: ImageBitmap): HTMLCanvasElement {
     d[i + 3] = a;
   }
   ctx.putImageData(img, 0, 0);
-  whiteLogos.set(logo, c);
-  return c;
+  // Trimmed to the logo itself: an upload with wide empty margins would draw tiny.
+  let [x1, y1, x2, y2] = [c.width, c.height, -1, -1];
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++)
+      if (d[at(x, y) + 3]! > 24) {
+        x1 = Math.min(x1, x);
+        y1 = Math.min(y1, y);
+        x2 = Math.max(x2, x);
+        y2 = Math.max(y2, y);
+      }
+  const out = document.createElement("canvas");
+  if (x2 < x1) {
+    cleaned.set(logo, c);
+    return c;
+  }
+  out.width = x2 - x1 + 1;
+  out.height = y2 - y1 + 1;
+  out.getContext("2d")!.drawImage(c, x1, y1, out.width, out.height, 0, 0, out.width, out.height);
+  cleaned.set(logo, out);
+  return out;
 }
+
+/** A logo that's only a symbol (about as wide as tall) needs the name beside it; a wide one usually says it. */
+export const logoIsSymbol = (logo: ImageBitmap) => {
+  const mark = cleanLogo(logo);
+  return mark.width / mark.height < 1.8;
+};
 
 export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo: ImageBitmap | null, logo: ImageBitmap | null): void {
   const height = Math.round((width * H) / W);
@@ -157,10 +179,11 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
   ctx.fillStyle = "#ffffff";
   let nameX = x0;
   if (logo) {
+    const mark = cleanLogo(logo);
     const lh = 96;
-    const lw = Math.min(260, (logo.width / logo.height) * lh);
-    const drawnH = (lw / logo.width) * logo.height;
-    ctx.drawImage(spec.logoWhite ? whiteLogo(logo) : logo, x0, 80 + (lh - drawnH) / 2, lw, drawnH);
+    const lw = Math.min(260, (mark.width / mark.height) * lh);
+    const drawnH = (lw / mark.width) * mark.height;
+    ctx.drawImage(mark, x0, 80 + (lh - drawnH) / 2, lw, drawnH);
     nameX = x0 + lw + 22;
   }
   if (!logo || spec.showName) {
@@ -189,7 +212,8 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: Spec, photo
   const bottom = rows.length ? noteTop - 24 - 40 : H - 70;
 
   // The packages: shrink together until they fit between the name and the note.
-  const packs = spec.service.packages.slice(0, 3);
+  // A package's short note goes after its price ("30 mins"); a longer one leads its list instead.
+  const packs = spec.service.packages.slice(0, 3).map((p) => (p.note && p.note.length > 24 ? { ...p, inclusions: [p.note, ...p.inclusions].slice(0, 4), note: null } : p));
   const heightAt = (k: number) =>
     packs.reduce((sum, p) => sum + (92 + 20 + Math.min(p.inclusions.length, 4) * 36 + 8 + 104 + 30) * k, 0);
   let k = 1;
