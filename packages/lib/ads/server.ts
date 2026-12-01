@@ -22,7 +22,7 @@ import { studios } from "@repo/lib/studios/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 import { formatAmount } from "@repo/lib/tenancy/format";
 
-import { adPrice, adRefund, fromShillings, isLive, shouldAutoStop, toShillings, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "./core";
+import { AD_BUTTONS, adPrice, adRefund, fromShillings, isLive, shouldAutoStop, toShillings, type AdButton, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "./core";
 
 const db = () => createAdminClient();
 
@@ -312,6 +312,7 @@ export interface NewAd {
   interests: AdInterest[];
   dailyBudget: number;
   days: number;
+  button: AdButton;
 }
 
 /** What starting this ad costs, for the form. */
@@ -324,7 +325,7 @@ export async function quote(dailyBudget: number, days: number): Promise<{ budget
  * Starts an ad: the money comes off the owner's Aming card first, then the ad
  * goes to Meta (through Zernio). If Meta refuses it, the money goes back.
  */
-type MetaAdFields = { title: string; body: string; places: AdPlace[]; age_min: number; age_max: number; gender: "all" | "male" | "female"; interests: AdInterest[]; budget: number };
+type MetaAdFields = { title: string; body: string; places: AdPlace[]; age_min: number; age_max: number; gender: "all" | "male" | "female"; interests: AdInterest[]; budget: number; button: AdButton };
 
 /** The ad as Meta gets it (through Zernio's create). */
 function metaAd(s: AdsSettings, studioName: string, a: MetaAdFields, run: { startsAt: Date; endsAt: Date }, rate: number, imageUrl: string, link: string) {
@@ -344,7 +345,7 @@ function metaAd(s: AdsSettings, studioName: string, a: MetaAdFields, run: { star
     headline: a.title,
     body: a.body,
     imageUrl,
-    callToAction: "LEARN_MORE",
+    callToAction: a.button,
     linkUrl: link,
     ...geoTargeting(a.places.slice(0, 10)),
     ageMin: a.age_min,
@@ -390,7 +391,7 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   if (!slug) throw new AdsError("Your business has no page address yet.");
 
   const price = adPrice(daily, days, s.feePercent);
-  const fields: MetaAdFields = { title, body, places: input.places.slice(0, 10), age_min: input.ageMin, age_max: input.ageMax, gender: input.gender, interests: input.interests.slice(0, 10), budget: price.budget };
+  const fields: MetaAdFields = { title, body, places: input.places.slice(0, 10), age_min: input.ageMin, age_max: input.ageMax, gender: input.gender, interests: input.interests.slice(0, 10), budget: price.budget, button: input.button in AD_BUTTONS ? input.button : "BOOK_NOW" };
   const mobile = !practice && input.pay === "mobile";
   if (!practice) {
     try {
@@ -415,6 +416,7 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
       age_max: input.ageMax,
       gender: input.gender,
       interests: fields.interests,
+      button: fields.button,
       daily_budget: daily,
       days,
       budget: price.budget,
@@ -571,6 +573,7 @@ type AdRow = {
   settled_at: string | null;
   practice: boolean;
   created_at: string;
+  button: AdButton;
 };
 
 /** The business's ads, newest first, with the leads each brought. */

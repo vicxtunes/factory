@@ -19,6 +19,10 @@ export const AD_STATUS_LABEL: Record<AdStatus, string> = {
 };
 
 /** Still running or able to run: its money isn't settled yet. */
+/** The button on the ad (Meta's own words): Book now, or Chat with us (owner, 2026-12-01). */
+export const AD_BUTTONS = { BOOK_NOW: "Book now", CHAT_WITH_US: "Chat with us" } as const;
+export type AdButton = keyof typeof AD_BUTTONS;
+
 export const isLive = (s: AdStatus) => s === "starting" || s === "in_review" || s === "running" || s === "paused";
 
 export interface AdPlace {
