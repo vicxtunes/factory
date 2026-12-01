@@ -95,6 +95,8 @@ export const STUDIO_NAV: StudioNavSection[] = [
       { href: "/studio/social/results", label: "Results", icon: "accounts", need: "catalog" },
       // Ads from Aming's Page leading to the business's page (packages/lib/ads).
       { href: "/studio/social/ads", label: "Ads", icon: "marketing", need: "catalog" },
+      // Ready-made ad designs, like the price list flyer (owner, 2026-12-01).
+      { href: "/studio/social/templates", label: "Ads templates", icon: "showroom", need: "catalog" },
       { href: "/studio/social/pages", label: "Pages", icon: "settings", need: "catalog" },
     ],
   },

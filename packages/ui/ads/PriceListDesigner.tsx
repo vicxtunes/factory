@@ -46,6 +46,37 @@ function fontFamily(): string {
   return v || "sans-serif";
 }
 
+/** The flyer as it would be for this business (its first service with a photo), for the templates page. */
+export function PriceListPreview() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [state, setState] = useState<"loading" | "drawn" | "none">("loading");
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await priceList();
+      const service = r.ok ? (r.data!.services.find((s) => s.photos.length) ?? r.data!.services[0]) : null;
+      if (!r.ok || !service) return live && setState("none");
+      const family = fontFamily();
+      await Promise.all([300, 400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`))).catch(() => {});
+      const [photo, logo] = await Promise.all([bitmap(service.photos[0]?.thumbUrl ?? null), bitmap(r.data!.logoUrl)]);
+      if (!live || !ref.current) return;
+      const spec: Spec = { studioName: r.data!.studioName, service, note: service.description || DEFAULT_NOTE, accent: "Orange", focus: 1, zoom: 1.4, showName: logo ? logoIsSymbol(logo) : true, font: family };
+      draw(ref.current, 480, spec, photo, logo);
+      setState("drawn");
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#1c0b04]">
+      <canvas ref={ref} className={`block size-full ${state === "drawn" ? "" : "invisible"}`} />
+      {state === "loading" ? <div className="absolute inset-0 animate-pulse bg-white/5" /> : null}
+      {state === "none" ? <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white/70">Add a service with packages to see yours</p> : null}
+    </div>
+  );
+}
+
 /** One photo's flyer, small, to pick from. */
 function MiniFlyer({ spec, photo, logo, chosen, onPick }: { spec: Spec; photo: Photo; logo: ImageBitmap | null; chosen: boolean; onPick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -146,7 +177,12 @@ export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void;
       await Promise.all([putSigned(ticket.largeUrl, r.large, () => {}), putSigned(ticket.thumbUrl, r.thumb, () => {})]);
       const done = await confirmPhotoUpload({ albumId: album.data!, photoId: ticket.photoId, width: r.width, height: r.height, caption: `${spec.service.name} price list` });
       if (!done.ok) throw new Error(done.error);
-      onUseAsAd({ albumId: album.data!, id: ticket.photoId, url: URL.createObjectURL(r.thumb), serviceSlug });
+      const url = await new Promise<string>((res) => {
+        const read = new FileReader();
+        read.onload = () => res(String(read.result));
+        read.readAsDataURL(r.thumb);
+      });
+      onUseAsAd({ albumId: album.data!, id: ticket.photoId, url, serviceSlug });
     } catch (e) {
       toast.error("The flyer couldn't be saved for the ad", { description: e instanceof Error ? e.message : "Try again." });
       setSaving(null);
