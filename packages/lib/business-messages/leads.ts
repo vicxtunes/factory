@@ -19,7 +19,7 @@ import { customers } from "@repo/lib/customers/server";
 import { parsePhone } from "@repo/lib/kernel/core/phone";
 import { portal, portalClient, studioAtSlug } from "@repo/lib/studio-portal/server";
 import type { PortalSession } from "@repo/lib/studio-portal/core";
-import { studioScope } from "@repo/lib/studios/core";
+import { studioScope, type Studio } from "@repo/lib/studios/core";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 import { formatAmount } from "@repo/lib/tenancy/format";
 
@@ -36,13 +36,15 @@ const BOOKED = ["tentative", "confirmed", "completed"];
 
 // ── Starting one, from the business's page ───────────────────────────────
 
+// Name and phone are optional (owner, 2026-12-01): without them Alexis asks in the chat (./sales.ts).
 export const startLeadSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name.").max(80, "Keep your name under 80 characters."),
+  name: z.string().trim().max(80, "Keep your name under 80 characters.").optional(),
   phone: z
     .string()
     .trim()
-    .min(1, "Enter your phone number.")
+    .optional()
     .transform((v, ctx) => {
+      if (!v) return null;
       const phone = parsePhone(v);
       if (phone.ok) return phone.store;
       ctx.addIssue({ code: "custom", message: phone.error });
@@ -71,8 +73,9 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
     const { message, via, ad } = parsedMessage.data;
     const chatId = await upsertChat(at.studio.id, signedIn.customerId, null);
     // From an ad, they're a lead too (so Alexis sells), unless one is open.
-    if (via === "ad") await recordLead(at.studio.id, signedIn.customerId, chatId, "ad", ad ?? null, false);
+    const started = via === "ad" && (await recordLead(at.studio.id, signedIn.customerId, chatId, "ad", ad ?? null, false));
     await send({ side: "customer", studio: at.studio, customerId: signedIn.customerId, name: signedIn.name, slug: pageSlug }, chatId, { body: message });
+    if (started) await alertNewLead(at.studio, chatId, signedIn.name, "ad", message);
     return { session: null, chatId, slug: pageSlug };
   }
   const parsed = startLeadSchema.safeParse(raw);
@@ -83,31 +86,45 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
   const { count } = await db().from("business_leads").select("id", { count: "exact", head: true }).eq("tenant_id", at.studio.id).gte("created_at", since);
   if ((count ?? 0) >= LEADS_DAILY) throw new BizChatError("This business has a lot of messages today. Call or WhatsApp them instead.");
 
-  const outcome = await customers.create(at.scope, { name: input.name, phone: input.phone, email: null, notes: null });
+  // No name or phone: a visitor, numbered so the business can tell them apart until Alexis has their details.
+  const name = input.name || `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
+  const outcome = await customers.create(at.scope, { name, phone: input.phone, email: null, notes: null });
   const isNew = "saved" in outcome;
   const customer = "saved" in outcome ? outcome.saved : outcome.duplicateOf;
   // A number the business already has signs in by itself on its page (studio-portal: signIn), so writing does too.
   const session = await portal.openDevice(at.studio.id, customer.id);
   const chatId = await upsertChat(at.studio.id, customer.id, null);
   // The lead first, so Alexis (who answers right after the message) knows they're one, and from which ad.
-  await recordLead(at.studio.id, customer.id, chatId, input.via, input.via === "ad" ? (input.ad ?? null) : null, isNew);
+  const started = await recordLead(at.studio.id, customer.id, chatId, input.via, input.via === "ad" ? (input.ad ?? null) : null, isNew);
   await send({ side: "customer", studio: at.studio, customerId: customer.id, name: customer.name, slug: pageSlug }, chatId, { body: input.message });
+  if (started) await alertNewLead(at.studio, chatId, input.phone ? `${customer.name} (${input.phone})` : customer.name, input.via, input.message);
   return { session, chatId, slug: pageSlug };
 }
 
-/** A lead starts unless this client has one open. */
-async function recordLead(tenantId: string, customerId: string, chatId: string, source: "page" | "ad", adRef: string | null, isNew: boolean): Promise<void> {
+async function alertNewLead(studio: Studio, chatId: string, who: string, via: "page" | "ad", message: string): Promise<void> {
+  const { alertTeam } = await import("./alerts");
+  await alertTeam(studio, {
+    title: via === "ad" ? "New lead from your ad" : "New lead from your page",
+    body: `${who}: "${message.slice(0, 200)}"\n\nAlexis is answering. Open the chat to follow or take over.`,
+    url: `/studio/messages?c=${chatId}`,
+    button: "Open the chat",
+  });
+}
+
+/** A lead starts unless this client has one open; true when it started. */
+async function recordLead(tenantId: string, customerId: string, chatId: string, source: "page" | "ad", adRef: string | null, isNew: boolean): Promise<boolean> {
   const openSince = new Date(Date.now() - LEAD_DAYS * 86_400_000).toISOString();
   const { data: open } = await db().from("business_leads").select("id").eq("tenant_id", tenantId).eq("customer_id", customerId).is("lost_at", null).gte("created_at", openSince).limit(1);
-  if (open?.length) return;
+  if (open?.length) return false;
   const { error } = await db().from("business_leads").insert({ tenant_id: tenantId, customer_id: customerId, chat_id: chatId, source, ad_ref: adRef, is_new: isNew });
   if (error) console.error("leads: couldn't record the lead:", error.message);
+  return !error;
 }
 
 // ── The business's list ──────────────────────────────────────────────────
 
-type LeadDbRow = { id: string; customer_id: string; chat_id: string; source: "page" | "ad"; is_new: boolean; lost_at: string | null; created_at: string; closed_by_assistant: boolean };
-const LEAD_COLUMNS = "id, customer_id, chat_id, source, is_new, lost_at, created_at, closed_by_assistant";
+type LeadDbRow = { id: string; customer_id: string; chat_id: string; source: "page" | "ad"; is_new: boolean; lost_at: string | null; created_at: string; closed_by_assistant: boolean; contact_phone: string | null };
+const LEAD_COLUMNS = "id, customer_id, chat_id, source, is_new, lost_at, created_at, closed_by_assistant, contact_phone";
 type Progress = LeadView & { collected: number; closedByAssistant: boolean };
 
 /** Long id lists go in pieces: a request's address has a length limit. */
@@ -195,7 +212,7 @@ export async function listLeads(v: Viewer & { side: "business" }): Promise<LeadR
       chatId: l.chat_id,
       customerId: l.customer_id,
       name: person.get(l.customer_id)?.name ?? "Client",
-      phone: person.get(l.customer_id)?.phone ?? null,
+      phone: person.get(l.customer_id)?.phone ?? l.contact_phone,
       isNew: l.is_new,
       createdAt: l.created_at,
       lastPreview: c?.last_preview ?? null,

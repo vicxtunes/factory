@@ -11,11 +11,12 @@ import { startLeadAt } from "@repo/lib/business-messages/actions";
 /**
  * "Message us" on a business's page that takes messages (Leads, owner
  * 2026-11-27): visitors write to the business inside Aming, not on WhatsApp.
- * Signed in: straight to their chat. Otherwise name, phone and the message;
- * sending signs this phone in and opens the chat, where the business answers.
+ * Signed in: straight to their chat. Otherwise the message (and name and phone
+ * when Alexis isn't answering: she asks for them in the chat, owner 2026-12-01);
+ * sending signs this device in and opens the chat, where the business answers.
  * A visitor from an ad (?via=ad&ad=…) is counted as the ad's.
  */
-export function MessageUs({ slug, name, logoUrl, signedIn }: { slug: string; name: string; logoUrl: string | null; signedIn: boolean }) {
+export function MessageUs({ slug, name, logoUrl, signedIn, askContact }: { slug: string; name: string; logoUrl: string | null; signedIn: boolean; askContact: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -31,7 +32,7 @@ export function MessageUs({ slug, name, logoUrl, signedIn }: { slug: string; nam
     setBusy(true);
     setError(null);
     const ad = cameFromAd(slug);
-    const res = await startLeadAt(slug, { name: who, phone, message: text, via: ad ? "ad" : "page", ad: ad ?? undefined });
+    const res = await startLeadAt(slug, { ...(askContact ? { name: who, phone } : {}), message: text, via: ad ? "ad" : "page", ad: ad ?? undefined });
     if (!res.ok) {
       setError(res.error);
       setBusy(false);
@@ -106,16 +107,20 @@ export function MessageUs({ slug, name, logoUrl, signedIn }: { slug: string; nam
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-background px-4 py-4">
               <p className="max-w-[85%] rounded-2xl rounded-tl-sm bg-surface px-3 py-2 text-sm shadow-theme-xs">Hi! What would you like to ask {name}?</p>
               <TextArea value={text} onChange={(e) => setText(e.target.value)} required maxLength={1000} rows={3} placeholder="E.g. Are you free on 14 December for a wedding?" aria-label="Your message" className="text-base sm:text-sm" />
-              <Field label="Your name">
-                <TextInput value={who} onChange={(e) => setWho(e.target.value)} required maxLength={80} autoComplete="name" className="text-base sm:text-sm" />
-              </Field>
-              <Field label="Your phone" hint="So you get the answer, and they can call you.">
-                <PhoneInput value={phone} onChange={setPhone} required autoComplete="tel" />
-              </Field>
+              {askContact ? (
+                <>
+                  <Field label="Your name">
+                    <TextInput value={who} onChange={(e) => setWho(e.target.value)} required maxLength={80} autoComplete="name" className="text-base sm:text-sm" />
+                  </Field>
+                  <Field label="Your phone" hint="So you get the answer, and they can call you.">
+                    <PhoneInput value={phone} onChange={setPhone} required autoComplete="tel" />
+                  </Field>
+                </>
+              ) : null}
               {error ? <p className="text-sm text-error-600 dark:text-error-400">{error}</p> : null}
             </div>
             <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              <button type="submit" disabled={busy || !text.trim() || !who.trim() || !phone} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50">
+              <button type="submit" disabled={busy || !text.trim() || (askContact && (!who.trim() || !phone))} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50">
                 {busy ? "Sending…" : "Send message"}
               </button>
             </div>

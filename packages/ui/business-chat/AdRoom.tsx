@@ -15,7 +15,7 @@ import type { PinnedAd } from "@repo/lib/ads/server";
  * at the top with its price; Alexis greets them; one tap on a question, or a few words, and their
  * name and number, and they're in the business's chat with Alexis selling.
  */
-export function AdRoom({ slug, studioName, logoUrl, ad, signedIn }: { slug: string; studioName: string; logoUrl: string | null; ad: PinnedAd; signedIn: boolean }) {
+export function AdRoom({ slug, studioName, logoUrl, ad, signedIn, askContact }: { slug: string; studioName: string; logoUrl: string | null; ad: PinnedAd; signedIn: boolean; askContact: boolean }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -31,7 +31,7 @@ export function AdRoom({ slug, studioName, logoUrl, ad, signedIn }: { slug: stri
     if (!text.trim()) return setError("Write your question, or tap one above.");
     setBusy(true);
     setError(null);
-    const res = await startLeadAt(slug, signedIn ? { message: text, via: "ad", ad: ad.id } : { name, phone, message: text, via: "ad", ad: ad.id });
+    const res = await startLeadAt(slug, signedIn || !askContact ? { message: text, via: "ad", ad: ad.id } : { name, phone, message: text, via: "ad", ad: ad.id });
     if (!res.ok) {
       setError(res.error);
       setBusy(false);
@@ -105,7 +105,8 @@ export function AdRoom({ slug, studioName, logoUrl, ad, signedIn }: { slug: stri
           placeholder="Write your question…"
           className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-brand-500"
         />
-        {signedIn ? null : (
+        {/* Name and phone only when Alexis isn't answering: she asks for them in the chat (owner, 2026-12-01). */}
+        {signedIn || !askContact ? null : (
           <div className="grid gap-2 sm:grid-cols-2">
             <input
               value={name}
@@ -122,7 +123,7 @@ export function AdRoom({ slug, studioName, logoUrl, ad, signedIn }: { slug: stri
         <Button type="submit" className="min-h-11 w-full font-semibold" loading={busy}>
           Send to {studioName}
         </Button>
-        {signedIn ? null : <p className="text-center text-xs text-muted">Alexis answers in seconds. Your number is only for {studioName} to reach you.</p>}
+        {signedIn ? null : <p className="text-center text-xs text-muted">{askContact ? `Your number is only for ${studioName} to reach you.` : "Alexis answers in seconds."}</p>}
       </form>
     </div>
   );
