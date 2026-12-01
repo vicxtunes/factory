@@ -37,7 +37,7 @@ export default async function StudioLayout({ children }: { children: React.React
         access={access}
         // Messages: only where it's on (packages/lib/business-messages, tried out with one business first).
         // Social Media too, tried out with two businesses first (packages/lib/social).
-        hide={[...(messages ? [] : ["/studio/messages", "/studio/leads"]), ...(social ? [] : ["/studio/social", "/studio/social/inbox", "/studio/social/results", "/studio/social/pages"]), ...(ads ? [] : ["/studio/social/ads"])]}
+        hide={[...(messages ? [] : ["/studio/messages", "/studio/leads"]), ...(social ? [] : ["/studio/social", "/studio/social/inbox", "/studio/social/results", "/studio/social/pages"]), ...(ads ? [] : ["/studio/social/ads", "/studio/social/templates"])]}
         switcher={options.length > 1 ? <StudioSwitcher options={options} current={access.owner ? "own" : studio.id} /> : null}
       >
         {children}

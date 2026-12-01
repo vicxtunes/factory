@@ -13,7 +13,10 @@ import { StepForm } from "@repo/ui/StepForm";
 import { useSteps } from "@repo/ui/Stepper";
 import { toast } from "@repo/ui/Toaster";
 import { MobileMoneyPay } from "@repo/ui/wallet/MobileMoneyPay";
-import { PriceListDesigner, type FlyerForAd } from "./PriceListDesigner";
+import Link from "next/link";
+
+import { FLYER_KEY } from "./AdTemplates";
+import type { FlyerForAd } from "./PriceListDesigner";
 import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
@@ -45,8 +48,24 @@ export function StudioAds({ initial }: { initial: Info }) {
   const [info, setInfo] = useState<Info | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [designing, setDesigning] = useState(false);
   const [flyer, setFlyer] = useState<FlyerForAd | null>(null);
+
+  // A flyer from Ads templates → Use as ad: New ad opens with it chosen.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("new")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    let made: FlyerForAd | null = null;
+    try {
+      made = JSON.parse(sessionStorage.getItem(FLYER_KEY) ?? "null") as FlyerForAd | null;
+      sessionStorage.removeItem(FLYER_KEY);
+    } catch {
+      // No storage: New ad opens and the flyer waits in the "Ad flyers" album.
+    }
+    if (!initial.canStart) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the hand-off from the templates page once, after load
+    setFlyer(made);
+    setCreating(true);
+  }, [initial.canStart]);
 
   const load = useCallback(() => myAds().then((res) => (res.ok ? setInfo(res.data!) : setError(res.error))), []);
 
@@ -65,12 +84,10 @@ export function StudioAds({ initial }: { initial: Info }) {
           <p className="text-sm text-muted">Facebook and Instagram</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {info ? (
-            <Button variant="secondary" onClick={() => setDesigning(true)}>
-              <FileText className="size-4" />
-              Price list flyer
-            </Button>
-          ) : null}
+          <Link href="/studio/social/templates" className={buttonClass("secondary")}>
+            <FileText className="size-4" />
+            Templates
+          </Link>
           {info?.canStart ? (
             <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" />
@@ -79,20 +96,6 @@ export function StudioAds({ initial }: { initial: Info }) {
           ) : null}
         </div>
       </div>
-      {designing ? (
-        <PriceListDesigner
-          onClose={() => setDesigning(false)}
-          onUseAsAd={
-            info?.canStart
-              ? (f) => {
-                  setDesigning(false);
-                  setFlyer(f);
-                  setCreating(true);
-                }
-              : undefined
-          }
-        />
-      ) : null}
 
       {info?.practice ? (
         <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-theme-xs">

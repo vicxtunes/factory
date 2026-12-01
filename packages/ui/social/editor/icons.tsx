@@ -22,6 +22,7 @@ import {
   FlaskConical,
   Globe as LGlobe,
   Info,
+  LayoutTemplate,
   Megaphone as LMegaphone,
   MessageCircle,
   MousePointerClick,
@@ -97,6 +98,7 @@ export const ZoomOut = (p: P) => <LZoomOut {...line(p)} />;
 
 // Business screens (Ads, Leads, Messages, toasts).
 export const Megaphone = (p: P) => <LMegaphone {...line(p)} />;
+export const Template = (p: P) => <LayoutTemplate {...line(p)} />;
 export const LinkOut = (p: P) => <ExternalLink {...line(p)} />;
 export const Phone = (p: P) => <LPhone {...line(p)} />;
 export const Sparkle = (p: P) => <Sparkles {...line(p)} />;
