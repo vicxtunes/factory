@@ -19,7 +19,7 @@ import { FLYER_KEY } from "./AdTemplates";
 import type { FlyerForAd } from "./PriceListDesigner";
 import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
 import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
-import { AD_STATUS_LABEL, adPrice, isLive, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
+import { AD_BUTTONS, AD_STATUS_LABEL, adPrice, isLive, type AdButton, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
 import type { ProductionStatus } from "@repo/lib/types";
 
 // My Business → Social Media → Ads (packages/lib/ads): what each ad cost and
@@ -266,6 +266,7 @@ function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerFo
   const [service, setService] = useState(flyer?.serviceSlug ?? "");
   const [photo, setPhoto] = useState<{ albumId: string; id: string; url: string } | null>(flyer);
   const [title, setTitle] = useState("");
+  const [button, setButton] = useState<AdButton>("BOOK_NOW");
   const [body, setBody] = useState("");
   const [places, setPlaces] = useState<AdPlace[]>([]);
   const [ageMin, setAgeMin] = useState(21);
@@ -310,7 +311,7 @@ function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerFo
     if (!photo) return steps.go(0);
     setPending(true);
     if (!info.practice && payBy === "card" && short) return setError(`There isn't ${ugx(price.total)} on your Aming card. Pay with MTN or Airtel.`);
-    void startAd({ serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id, places, ageMin, ageMax, gender, interests, dailyBudget: daily, days, pay: payBy === "card" ? "card" : "mobile" }).then((res) => {
+    void startAd({ serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id, places, ageMin, ageMax, gender, interests, dailyBudget: daily, days, button, pay: payBy === "card" ? "card" : "mobile" }).then((res) => {
       setPending(false);
       if (!res.ok) return setError(res.error);
       if (res.data!.awaitingPayment) setWaiting({ id: res.data!.id, total: res.data!.total });
@@ -393,6 +394,21 @@ function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerFo
             <Field label="Text">
               <TextArea value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)} placeholder="Beautiful photos that last forever. Packages from UGX 1,500,000 — message us to check your date." />
             </Field>
+            <div>
+              <p className="mb-2 text-xs font-medium text-muted">Button on the ad</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(AD_BUTTONS) as AdButton[]).map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setButton(b)}
+                    className={`min-h-11 rounded-xl border text-sm font-semibold ${button === b ? "border-brand-500 bg-brand-25 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300" : "border-border bg-surface hover:bg-background"}`}
+                  >
+                    {AD_BUTTONS[b]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         ) : steps.step === 1 ? (
           <>
@@ -475,7 +491,7 @@ function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerFo
                 </div>
               )}
             </div>
-            <Preview pageName={info.pageName} photo={photo?.url ?? null} title={title} body={body} />
+            <Preview pageName={info.pageName} photo={photo?.url ?? null} title={title} body={body} button={AD_BUTTONS[button]} />
           </div>
         )}
       </StepForm>
@@ -484,7 +500,7 @@ function NewAd({ info, flyer, onClose, onStarted }: { info: Info; flyer: FlyerFo
 }
 
 /** How it shows in the Facebook / Instagram feed. */
-function Preview({ pageName, photo, title, body }: { pageName: string | null; photo: string | null; title: string; body: string }) {
+function Preview({ pageName, photo, title, body, button }: { pageName: string | null; photo: string | null; title: string; body: string; button: string }) {
   return (
     <div className="h-fit overflow-hidden rounded-2xl border border-border bg-surface text-sm shadow-theme-sm">
       <div className="flex items-center gap-2 p-3">
@@ -503,7 +519,7 @@ function Preview({ pageName, photo, title, body }: { pageName: string | null; ph
       </div>
       <div className="flex items-center gap-2 bg-background p-3">
         <span className="line-clamp-2 min-w-0 flex-1 text-xs font-semibold">{title || "Your headline"}</span>
-        <span className="shrink-0 rounded-md bg-gray-200 px-2.5 py-1.5 text-[11px] font-semibold dark:bg-white/10">Learn more</span>
+        <span className="shrink-0 rounded-md bg-gray-200 px-2.5 py-1.5 text-[11px] font-semibold dark:bg-white/10">{button}</span>
       </div>
     </div>
   );
