@@ -2,6 +2,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation";
 
 import { AdRoom } from "@repo/ui/business-chat/AdRoom";
 import { pinnedAd } from "@repo/lib/ads/server";
+import { leadAssistantOn } from "@repo/lib/business-messages/leads";
 import { messagesOn } from "@repo/lib/business-messages/server";
 import { studioAccess } from "@repo/lib/studio-access/server";
 import { portalClient, studioAtSlug } from "@repo/lib/studio-portal/server";
@@ -25,10 +26,10 @@ export default async function AdRoomPage({ params }: { params: Promise<{ slug: s
   if (!(await messagesOn(at.studio.id))) redirect(`/${slug}`);
   const ad = await pinnedAd(at.studio, adId);
   if (!ad) redirect(`/${slug}`);
-  const [me, logoUrl] = await Promise.all([portalClient(at.studio.id), studioAccess.logoUrl(at.studio.logoKey)]);
+  const [me, logoUrl, alexis] = await Promise.all([portalClient(at.studio.id), studioAccess.logoUrl(at.studio.logoKey), leadAssistantOn(at.studio.id).catch(() => false)]);
   return (
     <StudioShell studio={{ name: at.studio.name, logoUrl, slug }} signedInAs={me?.name ?? null} title={ad.title}>
-      <AdRoom slug={slug} studioName={at.studio.name} logoUrl={logoUrl} ad={ad} signedIn={!!me} />
+      <AdRoom slug={slug} studioName={at.studio.name} logoUrl={logoUrl} ad={ad} signedIn={!!me} askContact={!alexis} />
     </StudioShell>
   );
 }
