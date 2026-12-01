@@ -7,7 +7,7 @@ export type PaymentMethod = "bank_transfer" | "mobile_money" | "cash" | "card" |
 export type PaymentStatus = "pending" | "succeeded" | "failed" | "cancelled";
 
 /** One ledger row's type. deposit/refund add money, order_payment takes it, adjustment and transfer (to or from the Business card) are either. */
-export type WalletEntryKind = "deposit" | "order_payment" | "refund" | "adjustment" | "transfer" | "bonus";
+export type WalletEntryKind = "deposit" | "order_payment" | "refund" | "adjustment" | "transfer" | "bonus" | "send";
 export type TransactionHistoryKind = WalletEntryKind | "deposit_report" | "order_payment_report";
 
 export interface TransactionHistoryFilters {
@@ -292,7 +292,7 @@ export type WalletResult<T = undefined> = T extends undefined
   : { ok: true; data: T } | { ok: false; error: string };
 
 /** What the money watch found that doesn't add up (packages/lib/wallet/server/watch.ts). */
-export type MoneyAlertKind = "paid_not_credited" | "credited_not_paid" | "possible_double" | "payout_unconfirmed" | "recorded_by_hand" | "money_not_in_books";
+export type MoneyAlertKind = "paid_not_credited" | "credited_not_paid" | "possible_double" | "payout_unconfirmed" | "recorded_by_hand" | "money_not_in_books" | "unusual_send";
 
 /** Where money staff record by hand came from, and where it went. */
 export interface MoneySource {

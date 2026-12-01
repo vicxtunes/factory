@@ -16,6 +16,7 @@ const TITLES: Record<MoneyAlertKind, string> = {
   payout_unconfirmed: "Payout not confirmed",
   recorded_by_hand: "Check a payment recorded by hand",
   money_not_in_books: "Money not in the books",
+  unusual_send: "Big or many card-to-card sends",
 };
 
 /**

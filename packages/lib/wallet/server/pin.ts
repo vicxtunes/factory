@@ -50,11 +50,11 @@ export async function storedPin(clientId: string): Promise<string | null> {
   return data?.pin_hash ?? null;
 }
 
-/** Saves a new PIN, opening their wallet if this is its first use. */
-export async function savePin(clientId: string, pin: string): Promise<void> {
+/** Saves a new PIN, opening their wallet if this is its first use. A changed one holds sending for 24 hours (wallet_send). */
+export async function savePin(clientId: string, pin: string, changed: boolean): Promise<void> {
   const { error } = await createAdminClient()
     .from("wallets")
-    .upsert({ client_id: clientId, pin_hash: await hashPin(pin) }, { onConflict: "client_id" });
+    .upsert({ client_id: clientId, pin_hash: await hashPin(pin), ...(changed ? { pin_changed_at: new Date().toISOString() } : {}) }, { onConflict: "client_id" });
   if (error) throwDbError(error);
 }
 

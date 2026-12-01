@@ -6,6 +6,7 @@ import "server-only";
 
 import { formatMoney } from "@repo/lib/currency/format";
 import { notifyActor } from "@repo/lib/push/send";
+import { createAdminClient } from "@repo/lib/supabase/admin";
 import { bosses, staffWith } from "@repo/lib/staff-access/server";
 import type { Section } from "@repo/lib/staff-access/core";
 import { clientPath, clientUrl } from "@repo/lib/client-portal/paths";
@@ -184,6 +185,25 @@ export async function paymentNotConfirmed(clientId: string, amount: number, url:
   await inAming(clientId, "Still confirming your payment", `${body} Reply here if something isn't right.`);
 }
 
+/** Their wallet PIN was set or changed: app and email, so one someone else set is noticed. */
+export async function pinChanged(clientId: string, changed: boolean): Promise<void> {
+  const title = changed ? "Your wallet PIN was changed" : "Your wallet PIN is set";
+  const body = changed
+    ? "Your Aming wallet PIN was just changed. Sending money is paused for 24 hours to keep your card safe. If this wasn't you, change your password now and tell Aming."
+    : "Your Aming wallet now has a PIN. If this wasn't you, change your password now and tell Aming.";
+  await notifyActor({ type: "client", id: clientId }, { title, body, url: "/payment" });
+  const { data } = await createAdminClient().from("clients").select("email").eq("id", clientId).maybeSingle<{ email: string | null }>();
+  if (!data?.email) return;
+  const { resendMailer } = await import("@repo/lib/studio-access/adapters/resend/mailer");
+  const { layout, paragraphs, heading, LOGO_CID } = await import("@repo/lib/studio-access/core/emails");
+  await resendMailer.send({
+    to: data.email,
+    subject: title,
+    text: `${title}\n\n${body}`,
+    html: layout({ workspace: clientUrl("/payment"), logo: `cid:${LOGO_CID}` }, heading(title) + paragraphs(body), { label: "Open your wallet", href: clientUrl("/payment") }),
+  });
+}
+
 const MONEY_ALERT_TITLES: Record<MoneyAlertKind, string> = {
   paid_not_credited: "Payment not credited",
   credited_not_paid: "Credited but not paid",
@@ -191,6 +211,7 @@ const MONEY_ALERT_TITLES: Record<MoneyAlertKind, string> = {
   payout_unconfirmed: "Payout not confirmed",
   recorded_by_hand: "Check a payment recorded by hand",
   money_not_in_books: "Money not in the books",
+  unusual_send: "Big or many card-to-card sends",
 };
 
 /** Whoever reaches `section` (staff access): Accounts hears the money watch, Approve & pay bills hears about sending bills, Expenses the reminder. */

@@ -10,6 +10,7 @@ import { createClient } from "@repo/lib/supabase/server";
 
 import { WalletError } from "./server/errors";
 import { requireClient } from "./server/identity";
+import { pinChanged } from "./server/notifier";
 import { cleanPin, lockWallet, pinMatches, savePin, storedPin, unlock, unlockedUntil } from "./server/pin";
 import type { WalletResult } from "./types";
 
@@ -55,7 +56,8 @@ export async function setWalletPin(pin: string, password?: string): Promise<Unlo
     const viewer = await requireClient();
     const clean = cleanPin(pin);
     if (!clean) throw new WalletError("The PIN is 4 digits.");
-    if (await storedPin(viewer.id)) {
+    const changed = !!(await storedPin(viewer.id));
+    if (changed) {
       const key = `login-pw:${viewer.id}`;
       if (await tooManyAttempts(key)) throw new WalletError("Too many wrong passwords. Wait 15 minutes.");
       const { data } = await (await createClient()).auth.getClaims();
@@ -65,7 +67,9 @@ export async function setWalletPin(pin: string, password?: string): Promise<Unlo
         throw new WalletError("That password isn't right.");
       }
     }
-    await savePin(viewer.id, clean);
+    await savePin(viewer.id, clean, changed);
+    // Told at once, by app and email, so a PIN someone else set is noticed (owner, 2026-12-01).
+    await pinChanged(viewer.id, changed).catch((err) => console.error("wallet pin alert failed:", err));
     return { until: await unlock(viewer.id) };
   });
 }
