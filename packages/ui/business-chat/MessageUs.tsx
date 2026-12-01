@@ -52,8 +52,9 @@ export function MessageUs({ slug, name, logoUrl, signedIn }: { slug: string; nam
     }
   }, [slug]);
 
-  // Not over the chat itself (Aming's Alexis still steps aside).
-  if (path.endsWith("/messages")) return <style>{"[data-aming-alexis]{display:none!important}"}</style>;
+  // Not over a chat: the chat itself, or the room an ad leads to (owner, 2026-12-01: "why do we have that there").
+  // Aming's Alexis still steps aside.
+  if (path.endsWith("/messages") || path.includes("/ad/")) return <style>{"[data-aming-alexis]{display:none!important}"}</style>;
 
   const button = (
     <>
