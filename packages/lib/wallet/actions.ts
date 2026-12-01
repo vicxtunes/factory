@@ -21,7 +21,9 @@ import * as business from "./server/business";
 import * as vendorWallet from "./server/vendor";
 import * as mobileMoney from "./server/mobile-money";
 import * as agentWallet from "./server/agent";
-import { requireUnlocked } from "./server/pin";
+import { cleanPin, pinMatches, requireUnlocked, storedPin } from "./server/pin";
+import * as sending from "./server/send";
+import { countAttempt, tooManyAttempts } from "@repo/lib/auth/attempts";
 import * as service from "./server/service";
 import * as stuck from "./server/stuck";
 import * as watch from "./server/watch";
@@ -187,6 +189,42 @@ export async function acceptWalletTerms(): Promise<WalletResult> {
     await business.acceptBusinessTerms(tenantId, owner);
     refreshMoneyPages();
     revalidatePath("/studio/wallet");
+  });
+}
+
+/** Whose card a number is, masked ("Grace N."), before sending. Lookups that find nothing count toward a lockout, so numbers can't be guessed. */
+export async function findAmingCard(card: string): Promise<WalletResult<{ name: string }>> {
+  return run(async () => {
+    const viewer = await requireClient();
+    const key = `card-lookup:${viewer.id}`;
+    if (await tooManyAttempts(key)) throw new WalletError("Too many card numbers that don't exist. Wait 15 minutes.");
+    const clean = sending.cleanCard(card);
+    const holder = clean ? await sending.cardHolder(clean) : null;
+    if (!holder) {
+      await countAttempt(key);
+      throw new WalletError("There's no Aming card with that number. Check it and try again.");
+    }
+    if (holder.clientId === viewer.id) throw new WalletError("That's your own card.");
+    return { name: sending.maskedName(holder.name) };
+  });
+}
+
+/** Sends from their Aming card to another, with their wallet PIN every time. */
+export async function sendToAmingCard(input: { card: string; amount: number; note?: string; pin: string }): Promise<WalletResult<{ balance: number; toName: string }>> {
+  return run(async () => {
+    const viewer = await requireClient();
+    const key = `wallet-pin:${viewer.id}`;
+    const locked = "Too many wrong PINs. Wait 15 minutes, or reset it with your password.";
+    if (await tooManyAttempts(key)) throw new WalletError(locked);
+    const stored = await storedPin(viewer.id);
+    if (!stored) throw new WalletError("Set a wallet PIN first.");
+    const pin = cleanPin(input.pin);
+    if (!pin || !(await pinMatches(pin, stored))) throw new WalletError((await countAttempt(key)) ? locked : "Wrong PIN. Try again.");
+    const card = sending.cleanCard(input.card);
+    if (!card) throw new WalletError("Enter the 16-digit card number.");
+    const sent = await sending.send(viewer, card, Math.round(Number(input.amount)), input.note ?? null);
+    refreshMoneyPages();
+    return sent;
   });
 }
 

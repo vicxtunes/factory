@@ -49,6 +49,11 @@ const MESSAGES: Record<string, string> = {
   adjust_cannot_add: "Money that came in has to be recorded as a deposit, so it reaches the books. Use Record deposit.",
   adjust_bad_reversal: "That adjustment can't be undone from here.",
   adjust_over_reversal: "That's more than is left to undo on that adjustment.",
+  send_amount: "Send between UGX 500 and UGX 2,000,000 at a time.",
+  no_card: "There's no Aming card with that number. Check it and try again.",
+  own_card: "That's your own card.",
+  pin_recent: "Your wallet PIN was changed in the last 24 hours, so sending is paused until then. This keeps your card safe.",
+  send_limit: "That's over today's limit: UGX 2,000,000 sent from one card in 24 hours.",
   adjust_money_left: "Money left an account for that one, so it can't be undone here. If the money came back, record it as a deposit.",
 };
 

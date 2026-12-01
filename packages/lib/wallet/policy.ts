@@ -99,6 +99,7 @@ export const ENTRY_LABELS: Record<WalletEntryKind, string> = {
   adjustment: "Adjustment",
   transfer: "Card transfer",
   bonus: "Bonus",
+  send: "Card to card",
 };
 
 export const BUSINESS_ENTRY_LABELS: Record<BusinessEntryKind, string> = {

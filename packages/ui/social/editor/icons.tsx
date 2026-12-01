@@ -7,6 +7,7 @@ import {
   ArrowLeft as LArrowLeft,
   ArrowRight as LArrowRight,
   ArrowRightLeft,
+  ArrowUpRight,
   AudioLines,
   Blend,
   Calendar as LCalendar,
@@ -88,6 +89,7 @@ export const Animate = (p: P) => <WandSparkles {...line(p)} />;
 export const Style = (p: P) => <Paintbrush {...line(p)} />;
 export const ArrowLeft = (p: P) => <LArrowLeft {...line(p)} />;
 export const ArrowRight = (p: P) => <LArrowRight {...line(p)} />;
+export const SendUp = (p: P) => <ArrowUpRight {...line(p)} />;
 export const Plus = (p: P) => <LPlus {...line(p)} />;
 export const Download = (p: P) => <LDownload {...line(p)} />;
 export const Extract = (p: P) => <AudioLines {...line(p)} />;

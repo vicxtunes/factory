@@ -8,7 +8,10 @@ import { PaymentMethods } from "@repo/ui/payments/PaymentMethods";
 import { ENTRY_LABELS, METHOD_LABELS } from "@repo/lib/wallet/policy";
 import type { TopupBonus, WalletEntry, WalletView } from "@repo/lib/wallet/types";
 
+import { SendUp } from "@repo/ui/social/editor/icons";
+
 import { BankCard } from "./BankCard";
+import { SendMoney } from "./SendMoney";
 import { Action, Pill, TILE, TileHead, Transactions, type TransactionRow } from "./MoneyCards";
 import { Panel, PaymentLine, useMoney } from "./shared";
 
@@ -41,6 +44,7 @@ export function ClientWallet({
 }) {
   const money = useMoney();
   const [adding, setAdding] = useState(startAdding);
+  const [sending, setSending] = useState(false);
   const waiting = wallet.pending.reduce((sum, p) => sum + p.amount, 0);
   const aside = owing || wallet.pending.length > 0 || wallet.closed.length > 0;
 
@@ -59,9 +63,14 @@ export function ClientWallet({
           />
           {waiting > 0 ? <p className="text-xs text-muted">{money(waiting)} waiting for confirmation</p> : null}
           {bonus ? <BonusNote bonus={bonus} money={money} /> : null}
-          <Action variant="solid" onClick={() => setAdding(true)}>
-            Add funds
-          </Action>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <Action variant="solid" onClick={() => setAdding(true)}>
+              Add funds
+            </Action>
+            <Action variant="outline" onClick={() => setSending(true)}>
+              <SendUp className="size-4" /> Send
+            </Action>
+          </div>
         </div>
 
         <section aria-label="Paying with your wallet" className="relative flex flex-col overflow-hidden rounded-3xl bg-brand-500 p-5 text-white shadow-theme-xs sm:p-6 lg:col-span-2">
@@ -116,6 +125,8 @@ export function ClientWallet({
           </div>
         </section>
       </div>
+
+      <SendMoney open={sending} onClose={() => setSending(false)} myCard={wallet.card?.number ?? null} balance={wallet.balance} />
 
       {/* Over the page, not below it: a sheet on a phone, a side panel on a desktop. */}
       <FormSheet open={adding} onClose={() => setAdding(false)} title="Add funds to your Aming card">
