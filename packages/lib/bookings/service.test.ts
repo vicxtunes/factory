@@ -71,6 +71,8 @@ function fakes() {
       r.status = to;
       return true;
     },
+    perDay: async () => 1,
+    setPerDay: async () => {},
   };
   const directory: BookingDirectory = {
     customer: async (s, id) => customers.get(`${s.tenantId}/${id}`) ?? null,

@@ -60,8 +60,8 @@ export class BookingRequestService {
    * this device is signed in to their page for good (`session`); a number
    * the studio already knows still books, but signs nothing in (anyone could
    * type a client's number): the studio sends that client the link to their
-   * page when it confirms. A day that already has a confirmed booking can't
-   * be asked for. A priced request gets its quotation straight away: they can
+   * page when it confirms. A full day (as many confirmed bookings as the
+   * business takes in a day) can't be asked for. A priced request gets its quotation straight away: they can
    * pay for it there and then (which makes its invoice and confirms it), or
    * wait for the studio to confirm.
    */

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BookingsList } from "@repo/ui/bookings/BookingBits";
 import { buttonClass } from "@repo/ui/Button";
 import { BookingsCalendar } from "@repo/ui/bookings/BookingsCalendar";
+import { BookingsPerDay } from "@repo/ui/bookings/BookingsPerDay";
 import { SectionLabel } from "@repo/ui/SectionLabel";
 import { Skeleton } from "@repo/ui/Skeleton";
 import { Loading } from "@repo/ui/skeletons/Loading";
@@ -25,12 +26,14 @@ export default async function StudioBookingsPage({ searchParams }: { searchParam
   const params = await searchParams;
   const today = localDate(new Date(), scope.timeZone);
   const view = calendarViewSchema.catch("month").parse(params.view);
+  const perDay = await bookings.perDay(scope);
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(params.date ?? "") && !Number.isNaN(Date.parse(params.date!)) ? params.date! : today;
 
   return (
     <>
       {canEdit ? (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2">
+          <BookingsPerDay perDay={perDay} />
           <Link href={`/studio/bookings?view=${view}&date=${anchor}&new`} scroll={false} className={buttonClass()}>
             New booking
           </Link>
@@ -41,7 +44,7 @@ export default async function StudioBookingsPage({ searchParams }: { searchParam
         <Requests scope={scope} />
       </Suspense>
       <Loading skeleton={<Skeleton className="h-[32rem] w-full rounded-2xl" />}>
-        <Calendar scope={scope} view={view} anchor={anchor} today={today} canAdd={canEdit} />
+        <Calendar scope={scope} view={view} anchor={anchor} today={today} canAdd={canEdit} perDay={perDay} />
       </Loading>
       {canEdit && params.new !== undefined ? (
         <NewBookingSheet scope={scope} closeHref={`/studio/bookings?view=${view}&date=${anchor}`} date={params.date} quotation={params.quotation} client={params.client} />
@@ -50,10 +53,10 @@ export default async function StudioBookingsPage({ searchParams }: { searchParam
   );
 }
 
-async function Calendar({ scope, view, anchor, today, canAdd }: { scope: TenantScope; view: CalendarView; anchor: string; today: string; canAdd: boolean }) {
+async function Calendar({ scope, view, anchor, today, canAdd, perDay }: { scope: TenantScope; view: CalendarView; anchor: string; today: string; canAdd: boolean; perDay: number }) {
   const { from, to } = viewRange(view, anchor);
   const list = await bookings.between(scope, from, to);
-  return <BookingsCalendar view={view} anchor={anchor} today={today} bookings={list} scope={scope} basePath="/studio/bookings" canAdd={canAdd} />;
+  return <BookingsCalendar view={view} anchor={anchor} today={today} bookings={list} scope={scope} basePath="/studio/bookings" canAdd={canAdd} perDay={perDay} />;
 }
 
 // Clients who booked online: first thing here until the studio answers.

@@ -162,4 +162,15 @@ export const supabaseBookingStore: BookingStore = {
     if (error) fail("change the booking", error);
     return data.length === 1;
   },
+
+  async perDay(scope) {
+    const { data, error } = await createAdminClient().from("tenants").select("bookings_per_day").eq("id", scope.tenantId).single<{ bookings_per_day: number }>();
+    if (error) fail("load bookings a day", error);
+    return data.bookings_per_day;
+  },
+
+  async setPerDay(scope, perDay) {
+    const { error } = await createAdminClient().from("tenants").update({ bookings_per_day: perDay }).eq("id", scope.tenantId);
+    if (error) fail("save bookings a day", error);
+  },
 };

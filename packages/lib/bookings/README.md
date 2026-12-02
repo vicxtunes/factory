@@ -30,6 +30,11 @@ A business's appointments with its customers: shoots, sessions, events. For stud
   and a booking's page lists them too. All day overlaps everything, touching ends don't clash, and
   cancelled bookings never clash. A studio may run two shoots with two teams. Clients never see
   other clients' bookings.
+- **Bookings a day** (`tenants.bookings_per_day`, 1–50, default 1): set on the calendar (the
+  people icon by New booking). A day with that many confirmed bookings shows **Full**, and clients
+  booking online can't ask for it (packages/lib/booking-requests).
+- **Times on the calendar:** Month shows each booking's start time on phones and its times and
+  title on wider screens; Week and Day show times in full.
 - **Booked automatically** (`bookInvoice`, `bookAcceptedQuotation`, `cancelForInvoice`, called from
   packages/lib/billing/actions.ts). Quotations and invoices can say when their shoot is (a day and
   times, or all day):

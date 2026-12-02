@@ -31,6 +31,10 @@ export const bookingWhenSchema = z
   .object({ date: z.iso.date("Choose a valid date."), startTime: clockTime.nullable(), endTime: clockTime.nullable() })
   .refine((b) => (b.startTime === null) === (b.endTime === null), "Give both a start and an end time, or neither for all day.");
 
+/** Bookings a business takes in a day: 1 to 50. */
+export const MAX_BOOKINGS_PER_DAY = 50;
+export const bookingsPerDaySchema = z.number("Enter a number.").int("Enter a whole number.").min(1, "At least 1 a day.").max(MAX_BOOKINGS_PER_DAY, `At most ${MAX_BOOKINGS_PER_DAY} a day.`);
+
 export const bookingStatusSchema = z.enum(["tentative", "confirmed", "completed", "cancelled"], "Choose a status.");
 
 export const calendarViewSchema = z.enum(["month", "week", "day", "list"]);

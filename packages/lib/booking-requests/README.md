@@ -19,8 +19,9 @@ PIN.
    cookie) and the showroom shows how it stands; the studio sends the link to their page when it
    confirms (below).
 
-Limits: the package and service must be on sale, the day today or later, and a client can have at
-most 3 requests waiting at a studio.
+Limits: the package and service must be on sale, the day today or later and not full (as many
+confirmed bookings as the studio takes in a day, set on its calendar; 1 unless it said more), and a
+client can have at most 3 requests waiting at a studio. Alexis's chat sees the same full days.
 
 ## The studio
 

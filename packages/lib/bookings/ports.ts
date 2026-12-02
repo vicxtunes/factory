@@ -33,6 +33,9 @@ export interface BookingStore {
   update(scope: TenantScope, id: string, input: Omit<BookingInput, "quotationId">): Promise<boolean>;
   /** Moves `from` → `to` only if it's still `from`. False otherwise. */
   setStatus(scope: TenantScope, id: string, from: BookingStatus, to: BookingStatus): Promise<boolean>;
+  /** How many bookings the business takes in a day (1 unless it said more). */
+  perDay(scope: TenantScope): Promise<number>;
+  setPerDay(scope: TenantScope, perDay: number): Promise<void>;
 }
 
 /** What bookings need to know from outside: customers and quotations. */

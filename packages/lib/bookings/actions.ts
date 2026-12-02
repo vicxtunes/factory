@@ -13,7 +13,7 @@ import { parseInput, type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
 import { deleteStudioRecord, studioOfCaller } from "@repo/lib/studios/server";
 
-import { bookingIdSchema, bookingInputSchema, bookingStatusSchema, bookingWhenSchema, type Booking } from "./core";
+import { bookingIdSchema, bookingInputSchema, bookingsPerDaySchema, bookingStatusSchema, bookingWhenSchema, type Booking } from "./core";
 import { bookings } from "./server";
 
 export async function createBooking(input: unknown): Promise<Result<string>> {
@@ -68,5 +68,14 @@ export async function deleteBooking(id: unknown): Promise<Result> {
     const { scope } = await studioOfCaller("bookings");
     await deleteStudioRecord(scope, "booking", parseInput(bookingIdSchema, id));
     revalidatePath("/studio", "layout");
+  });
+}
+
+/** How many bookings the business takes in a day: clients booking online see a day as taken once it has that many confirmed. */
+export async function setBookingsPerDay(perDay: unknown): Promise<Result> {
+  return runAction("bookings", async () => {
+    const { scope } = await studioOfCaller("bookings");
+    await bookings.setPerDay(scope, parseInput(bookingsPerDaySchema, perDay));
+    revalidatePath("/studio/bookings");
   });
 }

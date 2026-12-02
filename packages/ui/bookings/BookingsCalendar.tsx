@@ -36,6 +36,7 @@ export function BookingsCalendar({
   scope,
   basePath,
   canAdd,
+  perDay,
 }: {
   view: CalendarView;
   /** The day the view is around, "yyyy-mm-dd". */
@@ -47,6 +48,8 @@ export function BookingsCalendar({
   basePath: string;
   /** Shows "+ Book" on each day. */
   canAdd: boolean;
+  /** Bookings the business takes in a day: a day with that many confirmed is marked Full. */
+  perDay: number;
 }) {
   const href = (v: CalendarView, d: string) => `${basePath}?view=${v}&date=${d}`;
   const { from, to } = viewRange(view, anchor);
@@ -58,6 +61,8 @@ export function BookingsCalendar({
   });
   const title = view === "month" ? label.format(new Date(`${anchor}T12:00:00Z`)) : `${label.format(new Date(`${from}T12:00:00Z`))}${from === to ? "" : ` – ${label.format(new Date(`${to}T12:00:00Z`))}`}`;
   const dayNumber = (d: string) => Number(d.slice(8));
+  const isFull = (d: string) => (byDay.get(d) ?? []).filter((b) => b.status === "confirmed").length >= perDay;
+  const full = <span className="rounded bg-warning-50 px-1 text-[10px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">Full</span>;
 
   return (
     <div className="space-y-4">
@@ -107,21 +112,27 @@ export function BookingsCalendar({
                   href={href("day", d)}
                   className={`min-h-16 border-b border-r border-border p-1 text-left hover:bg-background sm:min-h-24 ${inMonth ? "" : "bg-background/60 text-muted"}`}
                 >
-                  <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${d === today ? "bg-brand-500 font-semibold text-white" : ""}`}>
-                    {dayNumber(d)}
-                  </span>
-                  {/* Phones: a dot per booking. Wider: the titles. */}
-                  <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
-                    {items.map((b) => (
-                      <span key={b.id} className={`h-1.5 w-1.5 rounded-full ${DOT[b.status]}`} />
-                    ))}
+                  <div className="flex flex-wrap items-center gap-0.5">
+                    <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs ${d === today ? "bg-brand-500 font-semibold text-white" : ""}`}>
+                      {dayNumber(d)}
+                    </span>
+                    {isFull(d) ? full : null}
                   </div>
+                  {/* Phones: each booking's start time. Wider: its times and title. */}
+                  <ul className="mt-1 space-y-0.5 sm:hidden">
+                    {items.slice(0, 2).map((b) => (
+                      <li key={b.id} className={`flex items-center gap-0.5 text-[10px] leading-tight tnum ${b.status === "cancelled" ? "line-through opacity-60" : ""}`}>
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[b.status]}`} />
+                        {b.startTime ?? "All day"}
+                      </li>
+                    ))}
+                    {items.length > 2 ? <li className="text-[10px] text-muted">+{items.length - 2}</li> : null}
+                  </ul>
                   <ul className="mt-1 hidden space-y-0.5 sm:block">
                     {items.slice(0, 3).map((b) => (
                       <li key={b.id} className={`truncate text-xs ${b.status === "cancelled" ? "line-through opacity-60" : ""}`}>
                         <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${DOT[b.status]}`} />
-                        {b.startTime ? `${b.startTime} ` : ""}
-                        {b.title}
+                        <span className="text-muted tnum">{timeSpan(b)}</span> {b.title}
                       </li>
                     ))}
                     {items.length > 3 ? <li className="text-xs text-muted">+{items.length - 3} more</li> : null}
@@ -141,6 +152,7 @@ export function BookingsCalendar({
                   <Link href={href("day", d)} className={`text-sm font-semibold hover:underline ${d === today ? "text-brand-600" : ""}`}>
                     {new Intl.DateTimeFormat(scope.locale, { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00Z`))}
                   </Link>
+                  {isFull(d) ? <span className="ml-2 mr-auto">{full}</span> : null}
                   {canAdd ? (
                     <Link href={`${basePath}?new&date=${d}`} scroll={false} className={buttonClass("secondary", "sm")}>
                       + Book

@@ -218,4 +218,13 @@ export class BookingService {
     }
     if (!(await this.store.setStatus(scope, id, current.status, to))) throw new BookingError("This booking just changed. Reload and try again.");
   }
+
+  /** How many bookings the business takes in a day. */
+  async perDay(scope: TenantScope): Promise<number> {
+    return this.store.perDay(scope);
+  }
+
+  async setPerDay(scope: TenantScope, perDay: number): Promise<void> {
+    await this.store.setPerDay(scope, perDay);
+  }
 }

@@ -53,11 +53,17 @@ export const bookingRequests = new BookingRequestService({
 /** How far ahead a client can see which days are taken. */
 const BOOKED_DAYS_AHEAD = 365;
 
-/** The days from `from` on (a year ahead) that already have a confirmed booking: all a client sees is the date. */
+/**
+ * The days from `from` on (a year ahead) that are full: as many confirmed
+ * bookings as the business takes in a day (1 unless it said more). All a
+ * client sees is the date.
+ */
 export async function bookedDays(scope: TenantScope, from: string): Promise<string[]> {
   const to = new Date(Date.parse(`${from}T00:00:00Z`) + BOOKED_DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
-  const days = (await bookings.between(scope, from, to)).filter((b) => b.status === "confirmed").map((b) => b.date);
-  return [...new Set(days)].sort();
+  const [list, perDay] = await Promise.all([bookings.between(scope, from, to), bookings.perDay(scope)]);
+  const count = new Map<string, number>();
+  for (const b of list) if (b.status === "confirmed") count.set(b.date, (count.get(b.date) ?? 0) + 1);
+  return [...count].filter(([, n]) => n >= perDay).map(([day]) => day).sort();
 }
 
 // --- Requests sent from a device that isn't signed in -------------------------
