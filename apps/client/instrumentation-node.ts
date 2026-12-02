@@ -11,11 +11,14 @@
 // payslips are made, and pay set to send by itself goes at the boss's time. Just after midnight,
 // any money day nobody closed closes by itself (packages/lib/books). Pro
 // reminds owners before it ends, renews from the card, or says it ended.
+// Businesses hear about their confirmed bookings the day before and 2 hours
+// before (packages/lib/bookings/reminders.ts).
 
 import { tellAgents } from "@repo/lib/agents/server";
 import { reviewClientOrders } from "@repo/lib/assistant/server/review";
 import { answerWaitingChats } from "@repo/lib/assistant/server/run";
 import { runAdsRound } from "@repo/lib/ads/server";
+import { sendBookingReminders } from "@repo/lib/bookings/reminders";
 import { runSalesRound } from "@repo/lib/business-messages/sales";
 import { runProRound } from "@repo/lib/pro/server";
 import { runSocialRound } from "@repo/lib/social/server";
@@ -65,6 +68,7 @@ if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_TEST_COPY !
   every(EVERY_MS, "hivepay: checking the boss's withdrawals", reconcileOwnerPayouts);
   every(EVERY_MS, "agents: weekly commission", () => runWeeklyAgentPay());
   every(EVERY_MS, "telling agents", tellAgents);
+  every(EVERY_MS, "booking reminders", () => sendBookingReminders());
   // Pro (packages/lib/pro): reminders, renewing from the card, "Pro has ended".
   every(EVERY_MS, "pro: reminders and renewals", () => runProRound());
   // Social posts (packages/lib/social): how posts went, pausing them when Pro ends.

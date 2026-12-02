@@ -3,5 +3,6 @@
 
 export * from "./calendar";
 export * from "./model";
+export * from "./reminders";
 export * from "./rules";
 export * from "./schema";

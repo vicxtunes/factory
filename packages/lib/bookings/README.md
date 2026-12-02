@@ -33,6 +33,10 @@ A business's appointments with its customers: shoots, sessions, events. For stud
 - **Bookings a day** (`tenants.bookings_per_day`, 1–50, default 1): set on the calendar (the
   people icon by New booking). A day with that many confirmed bookings shows **Full**, and clients
   booking online can't ask for it (packages/lib/booking-requests).
+- **Reminders** (`reminders.ts`, timing in `core/reminders.ts`): for each confirmed booking the owner
+  and the team with Bookings get a push notification (kept in their bell too) and an email the day
+  before (24 h ahead; all day: 09:00 the day before) and 2 hours before (all day: 07:00 on the
+  day). Each goes once (`reminded_day_before_at`, `reminded_soon_at`). Clients aren't reminded yet.
 - **Times on the calendar:** Month shows each booking's start time on phones and its times and
   title on wider screens; Week and Day show times in full.
 - **Booked automatically** (`bookInvoice`, `bookAcceptedQuotation`, `cancelForInvoice`, called from
