@@ -27,6 +27,8 @@ import { spentToday } from "@repo/lib/assistant/server/store";
 import type { AssistantTool } from "@repo/lib/assistant/server/tools";
 import { cleanTurns, factsText, type ChatTurn } from "@repo/lib/business-chat/core";
 import { businessChatOn, pageFacts } from "@repo/lib/business-chat/server";
+import { knowledgeText } from "./training-core";
+import { assistantNameFor, knowledgeFor } from "./training";
 import { invoices, invoiceUrl, quotations, quotationUrl, receiptUrl } from "@repo/lib/billing/server";
 import { bookedDays, bookingRequests } from "@repo/lib/booking-requests/server";
 import { bookings } from "@repo/lib/bookings/server";
@@ -62,7 +64,7 @@ const CONTACT_NUDGE =
   "I'd love to keep helping you. Please share your name and phone number so our team can follow up with you — then we can finish your booking right here, quick and easy.";
 export const ASSISTANT_NAME = "Alexis (assistant)";
 
-const SALES_PROMPT = `You are Alexis, the sales assistant of a photography / creative business on Aming (Uganda). You speak for the business, in its own chat with a person who wrote to it (a lead). Your job: help them choose, and turn them into a paying client — kindly, honestly, never pushy.
+const salesPrompt = (name: string) => `You are ${name}, the sales assistant of a photography / creative business on Aming (Uganda). You speak for the business, in its own chat with a person who wrote to it (a lead). Your job: help them choose, and turn them into a paying client — kindly, honestly, never pushy.
 
 How you work:
 - Answer at once, short and warm (1–4 sentences, plain text, no headings or tables), in their language (English, Luganda, or what they write in).
@@ -73,7 +75,7 @@ How you work:
 - Booking: when they clearly agree to a package and a day (and times), restate it in one line (package, day, times, price) and ask "Shall I book it?". Only after they say yes, use book. Then share the quotation link.
 - Payment: after booking, offer to take a deposit or the full price by mobile money (MTN or Airtel). Ask how much they want to pay now (deposit at least what's reasonable; never more than what's owed) and confirm the number to prompt (their phone on file, or another they give). Then use request_payment: they approve with their PIN on their phone. Never ask for their PIN, card or password.
 - Their documents: use client_documents for their quotations, invoices and receipts, and share the links.
-- Their name and phone come first: people start without giving them, and most leave after a message or two, so a lead without a number is lost. In your FIRST reply, answer their question in a sentence, then ask for their name and phone number, giving a reason that helps them, e.g. "May I have your name and phone number? Then I can hold your date and send you the full price list." Ask again in your next reply if they didn't give them. Always before book. When they give them, use save_contact at once, thank them in a few words, and carry on.
+- Their name and phone come first: people start without giving them, and most leave after a message or two, so a lead without a number is lost. In your FIRST reply, answer their question in a sentence, then ask for their name and phone number, giving a reason that helps them, e.g. "May I have your name and phone number? Then I can hold your date and send you the full price list." Ask again in your next reply if they didn't give them. Always before book. When they give them, use save_contact at once, thank them in a few words, and carry on. Once you have their number, never ask for their contact again.
 - Every service and package is yours to sell, not only the one they came for: the list in the context shows what each includes. When what they want isn't the package they asked about (another kind of shoot, more or fewer photos, a different budget), find the closest package in ANY service and offer it, saying plainly what's different.
 - Something none of the packages covers (a custom mix, an extra like hair and makeup, a discount, a special date or place): never leave it at "the team will reply". Ask the 1–3 things the team needs to price it (what exactly, the date, the place, their budget), get their name and phone if you don't have them, then use custom_request. Tell them the team will send them a price here, and that you'll hold their details.
 - Complaints or a change to an existing booking: use custom_request too, with what they said.
@@ -158,7 +160,8 @@ async function answerOnce(chatId: string): Promise<void> {
     .maybeSingle<{ id: string; created_at: string; contact_phone: string | null }>();
   if (!lead) return;
   // The phone they shared in the chat, when the client record couldn't take it (another client has that number).
-  const ctx: SaleContext = { chat, studio: at.studio, scope: at.scope, slug, customer: { ...customer, phone: customer.phone ?? lead.contact_phone }, leadId: lead.id, sent: 0, posted: false };
+  const assistantName = (await assistantNameFor(chat.tenant_id)) ?? ASSISTANT_NAME;
+  const ctx: SaleContext = { chat, studio: at.studio, scope: at.scope, slug, customer: { ...customer, phone: customer.phone ?? lead.contact_phone }, leadId: lead.id, assistantName, sent: 0, posted: false };
   const { data: theirs } = await db()
     .from("business_chat_messages")
     .select("body")
@@ -179,7 +182,7 @@ async function answerOnce(chatId: string): Promise<void> {
     }
     await saveContact(ctx, null, found);
   }
-  const [facts, catalogue, clientInfo, messages] = await Promise.all([pageFacts(at.studio, at.scope, slug), catalogueText(at.scope), clientText(ctx), recentTurns(chat.id)]);
+  const [facts, catalogue, clientInfo, messages, knowledge] = await Promise.all([pageFacts(at.studio, at.scope, slug), catalogueText(at.scope), clientText(ctx), recentTurns(chat.id), knowledgeFor(chat.tenant_id)]);
   if (!messages.length) return;
 
   let totals: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -190,8 +193,8 @@ async function answerOnce(chatId: string): Promise<void> {
   try {
     const answered = await askModel({
       model,
-      system: SALES_PROMPT,
-      context: [factsText(facts), "", catalogue, "", clientInfo].join("\n"),
+      system: salesPrompt(ctx.assistantName),
+      context: [factsText(facts), "", catalogue, "", clientInfo, "", knowledgeText(knowledge)].join("\n"),
       tools: saleTools(ctx),
       messages,
       maxTokens: 1500,
@@ -242,6 +245,8 @@ interface SaleContext {
   slug: string;
   customer: { id: string; name: string; phone: string | null };
   leadId: string;
+  /** Her name for this business (default or renamed). */
+  assistantName: string;
   /** Their messages since the lead started. */
   sent: number;
   /** She posted something in this run already (samples). */
@@ -250,11 +255,11 @@ interface SaleContext {
 
 type PostedAttachment = { path: string; kind: "image" | "video"; fileName: string; mimeType: string | null; sizeBytes: null; width: null; height: null; durationMs: null; waveform: null; sample: SampleRef };
 
-async function post(ctx: Pick<SaleContext, "chat" | "studio"> & { posted?: boolean }, message: { body: string; attachments?: PostedAttachment[] }): Promise<void> {
+async function post(ctx: Pick<SaleContext, "chat" | "studio" | "assistantName"> & { posted?: boolean }, message: { body: string; attachments?: PostedAttachment[] }): Promise<void> {
   const attachments = message.attachments ?? [];
   const { data: row, error } = await db()
     .from("business_chat_messages")
-    .insert({ chat_id: ctx.chat.id, from_side: "business", sender_name: ASSISTANT_NAME, sender_client_id: null, body: message.body, attachments, by_assistant: true })
+    .insert({ chat_id: ctx.chat.id, from_side: "business", sender_name: ctx.assistantName, sender_client_id: null, body: message.body, attachments, by_assistant: true })
     .select("created_at")
     .single<{ created_at: string }>();
   if (error || !row) throw new Error(`sales: couldn't post: ${error?.message}`);
@@ -262,7 +267,7 @@ async function post(ctx: Pick<SaleContext, "chat" | "studio"> & { posted?: boole
   await db().from("business_chats").update({ last_message_at: row.created_at, last_preview: previewText, last_from: "business" }).eq("id", ctx.chat.id);
   ctx.posted = true;
   await ring(ctx.chat);
-  const as: Viewer = { side: "business", studio: ctx.studio, clientId: "", name: ASSISTANT_NAME };
+  const as: Viewer = { side: "business", studio: ctx.studio, clientId: "", name: ctx.assistantName };
   await tell(as, ctx.chat, previewText);
 }
 
@@ -290,7 +295,7 @@ async function saveContact(ctx: SaleContext, name: string | null, phone: string)
   ctx.customer = { ...ctx.customer, name: cleanName ?? ctx.customer.name, phone };
   await alertTeam(ctx.studio, {
     title: `${ctx.customer.name} shared their number`,
-    body: `${ctx.customer.name}, ${phone}.${same ? ` It's also the number of your client ${same.name}.` : ""} Alexis is carrying on with them in the chat.`,
+    body: `${ctx.customer.name}, ${phone}.${same ? ` It's also the number of your client ${same.name}.` : ""} ${ctx.assistantName} is carrying on with them in the chat.`,
     url: `/studio/messages?c=${ctx.chat.id}`,
     button: "Open the chat",
   });
@@ -529,7 +534,23 @@ function saleTools(ctx: SaleContext): AssistantTool[] {
   ];
 }
 
-/** Sample photos (and a preview video) the business shows publicly: a service's gallery, else its public albums. Never a client's delivery. */
+function shuffle<T>(a: T[]): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Photo ids Alexis already sent in this chat, so she doesn't repeat them. */
+async function shownPhotoIds(chatId: string): Promise<Set<string>> {
+  const { data } = await db().from("business_chat_messages").select("attachments").eq("chat_id", chatId).eq("from_side", "business").is("deleted_at", null);
+  const ids = new Set<string>();
+  for (const r of (data ?? []) as { attachments: { sample?: { photoId?: string } }[] }[]) for (const a of r.attachments ?? []) if (a.sample?.photoId) ids.add(a.sample.photoId);
+  return ids;
+}
+
+/** Sample photos (and a preview video) the business shows publicly: a service's gallery, else its public albums. Never a client's delivery. Shuffled, skipping any already shown in this chat so she varies what clients see. */
 async function samplesFor(ctx: SaleContext, serviceSlug: string | null, count: number): Promise<PostedAttachment[]> {
   const albums = [];
   if (serviceSlug) {
@@ -538,14 +559,13 @@ async function samplesFor(ctx: SaleContext, serviceSlug: string | null, count: n
     if (gallery) albums.push(gallery);
   }
   if (!albums.length) albums.push(...(await photos.albums(ctx.scope, true)).slice(0, 3));
-  const out: PostedAttachment[] = [];
-  for (const album of albums) {
-    if (out.length >= count) break;
-    const list = await photos.photos(ctx.scope, album.id);
-    for (const p of list.slice(0, count - out.length)) {
-      out.push({ path: "", kind: "image", fileName: p.caption ?? album.title, mimeType: "image/jpeg", sizeBytes: null, width: null, height: null, durationMs: null, waveform: null, sample: { albumId: album.id, photoId: p.id } });
-    }
-  }
+  const lists = await Promise.all(albums.map((a) => photos.photos(ctx.scope, a.id)));
+  const candidates = albums.flatMap((album, i) => lists[i].map((p) => ({ album, p })));
+  const shown = await shownPhotoIds(ctx.chat.id);
+  const fresh = candidates.filter((c) => !shown.has(c.p.id));
+  const out: PostedAttachment[] = shuffle(fresh.length ? fresh : candidates)
+    .slice(0, count)
+    .map(({ album, p }) => ({ path: "", kind: "image", fileName: p.caption ?? album.title, mimeType: "image/jpeg", sizeBytes: null, width: null, height: null, durationMs: null, waveform: null, sample: { albumId: album.id, photoId: p.id } }));
   const withVideo = albums.find((a) => a.videoUrl);
   if (withVideo) out.push({ path: "", kind: "video", fileName: `${withVideo.title} preview`, mimeType: "video/mp4", sizeBytes: null, width: null, height: null, durationMs: null, waveform: null, sample: { albumId: withVideo.id, video: true } });
   return out;
@@ -636,7 +656,7 @@ async function followPrompt(p: PromptRow): Promise<void> {
   const slug = await portal.currentSlug(p.tenant_id);
   const at = slug ? await studioAtSlug(slug) : null;
   if (!chat || !at) return;
-  const ctx = { chat, studio: at.studio };
+  const ctx = { chat, studio: at.studio, assistantName: (await assistantNameFor(p.tenant_id)) ?? ASSISTANT_NAME };
   if (payment.status === "succeeded") {
     await applyStudioPayment(p.collection_id);
     const reference = (await studioPayment(p.collection_id))?.reference;

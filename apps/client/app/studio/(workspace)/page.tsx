@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 
 import { timeSpan } from "@repo/ui/bookings/BookingBits";
 import { CardRail, HomeGreeting, HomeHero, HomeSection, Icon, QuickActions, RoundLink, type QuickAction } from "@repo/ui/home/HomeBits";
@@ -11,6 +12,8 @@ import { Skeleton } from "@repo/ui/Skeleton";
 import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { localDate } from "@repo/lib/accounting/core/period";
+import { messagesOn } from "@repo/lib/business-messages/server";
+import { trainingScore } from "@repo/lib/business-messages/training";
 import { BOOKING_STATUS_LABELS } from "@repo/lib/bookings/core";
 import { bookings } from "@repo/lib/bookings/server";
 import { offerings } from "@repo/lib/offerings/server";
@@ -55,6 +58,11 @@ export default async function StudioDashboardPage() {
       <Loading skeleton={<Skeleton className="h-40 w-full rounded-3xl" />}>
         <Hero scope={scope} studioId={studio.id} access={access} />
       </Loading>
+      {can("clients") ? (
+        <Suspense fallback={null}>
+          <TrainNudge studioId={studio.id} />
+        </Suspense>
+      ) : null}
       <QuickActions actions={quickActions((area) => canUse(access, area, "manage"))} />
       {can("bookings") ? (
         <HomeSection title="Next events" href="/studio/bookings">
@@ -92,6 +100,21 @@ export default async function StudioDashboardPage() {
 
 async function Usage({ scope }: { scope: TenantScope }) {
   return <UsageBar usage={await photos.usage(scope)} />;
+}
+
+// Nudge to finish the profile / train Alexis (packages/lib/business-messages/training.ts). Only for Pro businesses with Messages, and only while incomplete.
+async function TrainNudge({ studioId }: { studioId: string }) {
+  if (!(await messagesOn(studioId))) return null;
+  const score = await trainingScore(studioId);
+  if (score >= 100) return null;
+  return (
+    <Link href="/studio/assistant" className="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm dark:border-brand-500/30 dark:bg-brand-500/10">
+      <span>
+        Alexis is {score}% trained. Add your studio details and FAQs so she wins more leads.
+      </span>
+      <span className="shrink-0 font-semibold text-brand-600 dark:text-brand-300">Train Alexis →</span>
+    </Link>
+  );
 }
 
 /** The shortcuts this person can use (each changes something: their areas at manage). */
