@@ -14,6 +14,8 @@ import * as credits from "./credits";
 import * as leads from "./leads";
 import * as chats from "./server";
 import { BizChatError, businessViewer, customerViewer, type Viewer } from "./server";
+import * as training from "./training";
+import type { TrainingView } from "./training";
 
 export type Res<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -136,4 +138,26 @@ export async function bizBuyCredits(amount: number): Promise<Res> {
     await credits.buyCredits(v.studio.id, Number(amount), { id: v.clientId, name: v.name });
     return undefined;
   });
+}
+
+// ── Training Alexis (./training.ts) ──────────────────────────────────────
+
+export async function bizTraining(): Promise<Res<TrainingView>> {
+  return run(business, (v) => training.getTraining(v));
+}
+
+export async function bizSaveSurvey(answers: Record<string, string>): Promise<Res> {
+  return run(business, async (v) => void (await training.saveSurvey(v, answers)));
+}
+
+export async function bizSaveFaq(input: { id?: string | null; question: string; answer: string }): Promise<Res> {
+  return run(business, async (v) => void (await training.saveFaq(v, input)));
+}
+
+export async function bizRemoveFaq(id: string): Promise<Res> {
+  return run(business, async (v) => void (await training.removeFaq(v, id)));
+}
+
+export async function bizRenameAssistant(name: string | null): Promise<Res> {
+  return run(business, async (v) => void (await training.setAssistantName(v, name)));
 }
