@@ -18,6 +18,7 @@ import webpush from "web-push";
 
 import { CHAT_LIMITS, isAllowedAttachmentType, sanitizeWaveform } from "@repo/lib/chat/policy";
 import type { AttachmentKind, ChatAttachment, ChatMessage, UploadedAttachment } from "@repo/lib/chat/types";
+import { isBeta } from "@repo/lib/beta/server";
 import { isPro } from "@repo/lib/pro/core";
 import { proStatus } from "@repo/lib/pro/server";
 import { photos } from "@repo/lib/photos/server";
@@ -47,16 +48,9 @@ const db = () => createAdminClient();
 
 // ── Who's asking ──────────────────────────────────────────────────────────
 
-/**
- * While it's tried out, only these businesses have Messages (owner, 2026-11-27:
- * "we only testing this with Saniget Multimedia"; Dementa Studios added
- * 2026-11-28 so the owner tests Leads and ads on their own business). Empty: every Pro business.
- */
-const TRYING = ["7363e5a4-c8f2-4f02-9c63-9edf89f1e726", "f96d806b-1bb8-4c27-9f10-8d99c8b80a2a"];
-
-/** Whether this business has Messages: Pro, and (while tried out) on the list above. */
+/** Whether this business has Messages: Pro, and (while it's beta-only) in the beta cohort. */
 export async function messagesOn(tenantId: string): Promise<boolean> {
-  if (TRYING.length && !TRYING.includes(tenantId)) return false;
+  if (!(await isBeta(tenantId))) return false;
   return isPro(await proStatus(tenantId));
 }
 
