@@ -8,7 +8,7 @@ import { isPro } from "@repo/lib/pro/core";
 import { proStatus } from "@repo/lib/pro/server";
 import { requireStudio } from "@repo/lib/studios/server";
 
-export const metadata = { title: "Train Alexis" };
+export const metadata = { title: "Train Sales Ai Agent" };
 
 // Teach Alexis the business's facts and rename her (packages/lib/business-messages/training.ts). Pro, with Messages.
 export default async function AssistantPage() {

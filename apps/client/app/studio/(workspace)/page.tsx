@@ -112,7 +112,7 @@ async function TrainNudge({ studioId }: { studioId: string }) {
       <span>
         Alexis is {score}% trained. Add your studio details and FAQs so she wins more leads.
       </span>
-      <span className="shrink-0 font-semibold text-brand-600 dark:text-brand-300">Train Alexis →</span>
+      <span className="shrink-0 font-semibold text-brand-600 dark:text-brand-300">Train Sales Ai Agent →</span>
     </Link>
   );
 }
