@@ -8,14 +8,14 @@ import "server-only";
 // Gated with the rest of Social: adsShown() already needs Social + Messages.
 
 import { isLive, type StudioAd } from "@repo/lib/ads/core";
-import { adsShown, listAds, pauseAd, stopAd } from "@repo/lib/ads/server";
+import { adPhotos, adsOn, adsSettings, adsShown, listAds, pauseAd, startAd, stopAd, type NewAd } from "@repo/lib/ads/server";
 import { alertTeam } from "@repo/lib/business-messages/alerts";
 import type { LeadRow } from "@repo/lib/business-messages/core";
 import { leadProgress, listLeads } from "@repo/lib/business-messages/leads";
 import { send, setAssistantPaused, thread, type Viewer } from "@repo/lib/business-messages/server";
 import type { BizThread } from "@repo/lib/business-messages/core";
 import { notifyActor } from "@repo/lib/push/send";
-import type { Studio } from "@repo/lib/studios/core";
+import { studioScope, type Studio } from "@repo/lib/studios/core";
 import { studios } from "@repo/lib/studios/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 
@@ -135,6 +135,47 @@ export async function managedPauseAd(tenantId: unknown, adId: unknown, paused: b
 
 export async function managedStopAd(tenantId: unknown, adId: unknown): Promise<void> {
   await stopAd(await managed(tenantId), adId);
+}
+
+/** What the team needs to start an ad for the business: its photos, services, the money rules and card balance. */
+export interface ManagedAdSetup {
+  albums: Awaited<ReturnType<typeof adPhotos>>;
+  services: { slug: string; name: string }[];
+  feePercent: number;
+  minDaily: number;
+  pageName: string | null;
+  /** Aming's ad account isn't connected: a practice ad (nothing goes to Meta, no money moves). */
+  practice: boolean;
+  /** The owner's Aming card, where the ad is paid from; null if there's no owner. */
+  balance: number | null;
+}
+
+export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup> {
+  const studio = await managed(tenantId);
+  const { offerings } = await import("@repo/lib/offerings/server");
+  const { amingCardBalance } = await import("@repo/lib/wallet/studio");
+  const [s, albums, cats, on, balance] = await Promise.all([
+    adsSettings(),
+    adPhotos(studio),
+    offerings.showroom(studioScope(studio), "service"),
+    adsOn(studio.id),
+    studio.ownerClientId ? amingCardBalance(studio.ownerClientId) : Promise.resolve(null),
+  ]);
+  return {
+    albums,
+    services: cats.flatMap((c) => c.services.map((x) => ({ slug: x.slug, name: x.name }))),
+    feePercent: s.feePercent,
+    minDaily: s.minDailyUgx,
+    pageName: s.pageName,
+    practice: !on,
+    balance,
+  };
+}
+
+/** The team starts an ad for the business, paid from its Aming card as usual (owner, 2026-12-04: keep the normal workflow). */
+export async function managedStartAd(tenantId: unknown, input: NewAd, actor: { id: string; name: string }): Promise<{ id: string; awaitingPayment: boolean; total: number }> {
+  const studio = await managed(tenantId);
+  return startAd(studio, actor, { ...input, pay: "card" });
 }
 
 // ── The handback (every few minutes, apps/client/instrumentation-node.ts) ────

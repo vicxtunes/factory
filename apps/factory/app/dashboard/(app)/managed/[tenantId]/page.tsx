@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@repo/ui/DataTable";
 import { SectionLabel } from "@repo/ui/SectionLabel";
 import { AdControls, AssistantToggle, ReplyBox } from "@repo/ui/managed/ConsoleBits";
+import { NewAdButton } from "@repo/ui/managed/NewAdForm";
 import { AD_STATUS_LABEL } from "@repo/lib/ads/core";
 import { requireDashboard } from "@repo/lib/auth/session";
 import { LEAD_STATUSES, type LeadStatus } from "@repo/lib/business-messages/core";
@@ -78,11 +79,14 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
       </section>
 
       <section>
-        <SectionLabel>Ads</SectionLabel>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <SectionLabel>Ads</SectionLabel>
+          <NewAdButton tenantId={tenantId} />
+        </div>
         <DataTable
           rows={ads}
           rowKey={(r) => r.id}
-          emptyMessage="No ads yet. Ads are started from the business's own workspace."
+          emptyMessage="No ads yet."
           columns={[
             { key: "title", header: "Ad", render: (r) => <span className="max-w-56 truncate font-medium">{r.title}</span> },
             { key: "status", header: "Status", render: (r) => AD_STATUS_LABEL[r.status] },
