@@ -20,6 +20,7 @@ import { answerWaitingChats } from "@repo/lib/assistant/server/run";
 import { runAdsRound } from "@repo/lib/ads/server";
 import { sendBookingReminders } from "@repo/lib/bookings/reminders";
 import { runSalesRound } from "@repo/lib/business-messages/sales";
+import { runManagedRound } from "@repo/lib/managed/server";
 import { runProRound } from "@repo/lib/pro/server";
 import { runSocialRound } from "@repo/lib/social/server";
 import { applyStudioPayment } from "@repo/lib/studio-payments/server";
@@ -77,6 +78,8 @@ if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_TEST_COPY !
   every(60_000, "leads: Alexis's payments and missed answers", runSalesRound);
   // Businesses' ads: Meta's numbers, stopping ads that bring nobody, ending and settling their money (packages/lib/ads).
   every(10 * 60_000, "ads", () => runAdsRound());
+  // Managed ads & leads (packages/lib/managed): tell a business when a managed lead becomes its client.
+  every(EVERY_MS, "managed: handing back converted leads", runManagedRound);
   every(WATCH_EVERY_MS, "money watch", watchMoney);
   every(DAILY_REPORT_EVERY_MS, "daily money report", sendDailyMoneyReport);
   every(DAILY_REPORT_EVERY_MS, "closing past days", closePastDays);
