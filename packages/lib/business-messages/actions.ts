@@ -16,6 +16,10 @@ import * as chats from "./server";
 import { BizChatError, businessViewer, customerViewer, type Viewer } from "./server";
 import * as training from "./training";
 import type { TrainingView } from "./training";
+import type { GeoPoint } from "./training-core";
+import { previewReply, relayToLead } from "./sales";
+import type { ChatTurn } from "@repo/lib/business-chat/core";
+import type { GapQuestion } from "./training";
 
 export type Res<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -146,8 +150,8 @@ export async function bizTraining(): Promise<Res<TrainingView>> {
   return run(business, (v) => training.getTraining(v));
 }
 
-export async function bizSaveSurvey(answers: Record<string, string>): Promise<Res> {
-  return run(business, async (v) => void (await training.saveSurvey(v, answers)));
+export async function bizSaveSurvey(answers: Record<string, string>, location?: GeoPoint | null): Promise<Res> {
+  return run(business, async (v) => void (await training.saveSurvey(v, answers, location)));
 }
 
 export async function bizSaveFaq(input: { id?: string | null; question: string; answer: string }): Promise<Res> {
@@ -158,6 +162,35 @@ export async function bizRemoveFaq(id: string): Promise<Res> {
   return run(business, async (v) => void (await training.removeFaq(v, id)));
 }
 
+/** Distil an uploaded document (text extracted in the browser) into FAQ facts. */
+export async function bizLearnDoc(fileName: string, text: string): Promise<Res<TrainingView["faqs"]>> {
+  return run(business, (v) => training.learnFromDocument(v, String(fileName).slice(0, 200), String(text)));
+}
+
 export async function bizRenameAssistant(name: string | null): Promise<Res> {
   return run(business, async (v) => void (await training.setAssistantName(v, name)));
+}
+
+/** Owner's test chat: Alexis's reply to the conversation so far (no posting). */
+export async function bizTestAlexis(turns: ChatTurn[]): Promise<Res<string>> {
+  return run(business, (v) => previewReply(v.studio, Array.isArray(turns) ? turns.slice(-20) : []));
+}
+
+// ── Questions Alexis collected from leads (./training.ts) ────────────────────
+
+export async function bizOpenQuestions(): Promise<Res<GapQuestion[]>> {
+  return run(business, (v) => training.openQuestions(v.studio.id));
+}
+
+/** Answer a gap: saves it as knowledge and sends the answer back to the lead's chat. */
+export async function bizAnswerQuestion(id: string, answer: string): Promise<Res> {
+  return run(business, async (v) => {
+    const { chatId } = await training.answerGap(v, id, String(answer));
+    if (chatId) await relayToLead(v.studio, chatId, String(answer));
+    return undefined;
+  });
+}
+
+export async function bizDismissQuestion(id: string): Promise<Res> {
+  return run(business, async (v) => void (await training.dismissQuestion(v, id)));
 }

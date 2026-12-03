@@ -66,7 +66,7 @@ export const STUDIO_NAV: StudioNavSection[] = [
       // With Messages: people who wrote from the page or an ad, New → Talking → Booked → Lost.
       { href: "/studio/leads", label: "Leads", icon: "marketing", need: "clients" },
       // Teach Alexis the business's facts, rename her (packages/lib/business-messages/training.ts).
-      { href: "/studio/assistant", label: "Train Alexis", icon: "chat", need: "clients" },
+      { href: "/studio/assistant", label: "Train Sales Ai Agent", icon: "chat", need: "clients" },
       { href: "/studio/quotations", label: "Quotations", icon: "invoice", need: "money" },
       { href: "/studio/invoices", label: "Invoices", icon: "payment", need: "money" },
       { href: "/studio/documents", label: "Document settings", icon: "settings" },
