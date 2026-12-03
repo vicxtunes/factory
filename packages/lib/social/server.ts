@@ -4,6 +4,7 @@ import "server-only";
 // live in Zernio, read fresh each time; its posts are kept here too, so the
 // list, the monthly count and "paused when Pro ends" don't depend on Zernio.
 
+import { isBeta } from "@repo/lib/beta/server";
 import { isPro } from "@repo/lib/pro/core";
 import { proStatus, tell } from "@repo/lib/pro/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
@@ -33,21 +34,14 @@ export async function saveSocialSettings(s: SocialSettings): Promise<void> {
   if (error) fail("save social settings", error);
 }
 
-/**
- * While it's tried out, only these businesses have Social Media (owner,
- * 2026-11-27: "first to Saniget and Dementa Studio only for testing"):
- * Saniget Multimedia, Dementa Studios. Empty: every Pro business.
- */
-const TRYING = ["7363e5a4-c8f2-4f02-9c63-9edf89f1e726", "f96d806b-1bb8-4c27-9f10-8d99c8b80a2a"];
-
-/** Whether this business has Social Media: Pro, and (while tried out) on the list above. */
+/** Whether this business has Social Media: Pro, and (while it's beta-only) in the beta cohort. */
 export async function socialOn(tenantId: string): Promise<boolean> {
-  if (TRYING.length && !TRYING.includes(tenantId)) return false;
+  if (!(await isBeta(tenantId))) return false;
   return isPro(await proStatus(tenantId));
 }
 
 export async function requirePro(tenantId: string): Promise<void> {
-  if (TRYING.length && !TRYING.includes(tenantId)) throw new SocialError("Social Media isn't open for your business yet.");
+  if (!(await isBeta(tenantId))) throw new SocialError("Social Media isn't open for your business yet.");
   if (!isPro(await proStatus(tenantId))) throw new SocialError("Social posts are part of Pro. Get Pro on Pro & page look.");
 }
 
