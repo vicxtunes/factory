@@ -6,13 +6,15 @@
 
 import { revalidatePath } from "next/cache";
 
+import type { AdInterest, AdPlace } from "@repo/lib/ads/core";
+import { searchInterests, searchPlaces, type NewAd } from "@repo/lib/ads/server";
 import { requireBoss } from "@repo/lib/auth/session";
 import { type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
 import { requireStudio } from "@repo/lib/studios/server";
 
 import { ManagedError } from "./core";
-import { managedPauseAd, managedReply, managedSetAssistant, managedStopAd, setManaged } from "./server";
+import { managedAdSetup, managedPauseAd, managedReply, managedSetAssistant, managedStartAd, managedStopAd, setManaged, type ManagedAdSetup } from "./server";
 
 const MANAGED = (tenantId: string) => `/dashboard/managed/${tenantId}`;
 
@@ -59,5 +61,37 @@ export async function stopBusinessAd(tenantId: unknown, adId: unknown): Promise<
     await requireBoss();
     await managedStopAd(tenantId, adId);
     revalidatePath(MANAGED(String(tenantId)));
+  });
+}
+
+// ── Starting an ad for the business ─────────────────────────────────────────
+
+export async function businessAdSetup(tenantId: unknown): Promise<Result<ManagedAdSetup>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return managedAdSetup(tenantId);
+  });
+}
+
+export async function findAdPlaces(q: unknown): Promise<Result<AdPlace[]>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return searchPlaces(String(q ?? ""));
+  });
+}
+
+export async function findAdInterests(q: unknown): Promise<Result<AdInterest[]>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return searchInterests(String(q ?? ""));
+  });
+}
+
+export async function startBusinessAd(tenantId: unknown, input: NewAd): Promise<Result<{ id: string; awaitingPayment: boolean; total: number }>> {
+  return runAction("managed", async () => {
+    const session = await requireBoss();
+    const started = await managedStartAd(tenantId, input, { id: session.userId, name: session.fullName ?? "Aming" });
+    revalidatePath(MANAGED(String(tenantId)));
+    return started;
   });
 }
