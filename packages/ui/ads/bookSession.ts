@@ -205,18 +205,25 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     ctx.textAlign = "left";
   }
 
-  // Headline, left column, heavy, shrinking to fit up to 3 lines.
+  // Headline, left column, heavy, shrinking to fit up to 3 lines. Tight tracking
+  // like the reference (set with the font, so wrapping measures it too).
+  const canTrack = "letterSpacing" in ctx;
+  const setHead = (s: number) => {
+    ctx.font = head(800, s);
+    if (canTrack) ctx.letterSpacing = `${(-s * 0.03).toFixed(1)}px`;
+  };
   const maxW = colR - x0;
   let size = 158;
-  ctx.font = head(800, size);
+  setHead(size);
   while (size > 70 && (wrap(ctx, spec.headline, maxW, 0).length > 3 || wrap(ctx, spec.headline, maxW, 0).some((l) => ctx.measureText(l).width > maxW))) {
-    ctx.font = head(800, (size -= 4));
+    setHead((size -= 4));
   }
   const hlines = wrap(ctx, spec.headline, maxW, 0).slice(0, 3);
   const lineH = size * 0.98;
   const headTop = 560 - ((hlines.length - 1) * lineH) / 2;
   ctx.fillStyle = "#ffffff";
   hlines.forEach((l, i) => ctx.fillText(l, x0, headTop + size * 0.74 + i * lineH));
+  if (canTrack) ctx.letterSpacing = "0px"; // the body text below is not tracked
   const headBottom = headTop + size * 0.74 + (hlines.length - 1) * lineH;
 
   // Contact pill at the very foot.

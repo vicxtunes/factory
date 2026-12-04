@@ -47,6 +47,14 @@ const flyerFont = localFont({
   variable: "--font-flyer",
 });
 
+// The ad-flyer body text (services, numbers, name): Montserrat, self-hosted (OFL,
+// ./fonts). The flyer canvas reads it off --font-flyer-body.
+const flyerBodyFont = localFont({
+  src: "./fonts/Montserrat-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-flyer-body",
+});
+
 // Links in share previews (WhatsApp, Facebook, …) must be full addresses: the
 // portal's own, from NEXT_PUBLIC_CLIENT_ORIGIN (https://www.amingspace.com).
 const origin = process.env.NEXT_PUBLIC_CLIENT_ORIGIN;
@@ -99,7 +107,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${outfit.variable} ${geistMono.variable} ${flyerFont.variable} h-full antialiased`}
+      className={`${outfit.variable} ${geistMono.variable} ${flyerFont.variable} ${flyerBodyFont.variable} h-full antialiased`}
       // A collapsed sidebar, as this browser last left it (packages/ui/navigation/sidebar.tsx).
       data-sidebar={(await cookies()).get(SIDEBAR_COOKIE)?.value === "1" ? "collapsed" : undefined}
     >

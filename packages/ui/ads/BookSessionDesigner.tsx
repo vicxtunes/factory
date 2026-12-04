@@ -51,7 +51,7 @@ export function BookSessionPreview({ source = OWN_BUSINESS }: { source?: FlyerSo
       const photos = choices.ok ? choices.data!.flatMap((a) => a.photos) : [];
       const svcPhotos = r.data!.services.flatMap((s) => s.photos);
       const pick = svcPhotos[0] ?? photos[0] ?? null;
-      const font = readFont("--font-outfit", "sans-serif");
+      const font = readFont("--font-flyer-body", "sans-serif");
       const headFont = readFont("--font-flyer", font);
       await Promise.all([300, 500, 700, 800].flatMap((w) => [document.fonts.load(`${w} 40px ${font}`), document.fonts.load(`${w} 40px ${headFont}`)])).catch(() => {});
       const [photo, logo, camera] = await Promise.all([bitmap(pick?.thumbUrl ?? null), bitmap(r.data!.logoUrl), bitmap("/flyer/camera.webp")]);
@@ -105,7 +105,7 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
       setPhotos(all);
       setPhotoId((id) => id ?? all[0]?.id ?? null);
     });
-    const font = readFont("--font-outfit", "sans-serif");
+    const font = readFont("--font-flyer-body", "sans-serif");
     const headFont = readFont("--font-flyer", font);
     void Promise.all([300, 400, 500, 600, 700, 800].flatMap((w) => [document.fonts.load(`${w} 40px ${font}`), document.fonts.load(`${w} 40px ${headFont}`)]))
       .catch(() => {})
