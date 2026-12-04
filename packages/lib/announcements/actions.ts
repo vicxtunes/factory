@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 import { getDashboardSession } from "@repo/lib/auth/session";
 import { resolveActor } from "@repo/lib/audit/log";
-import type { Announcement, AuditActorType } from "@repo/lib/types";
+import type { Announcement, AnnouncementAudience } from "@repo/lib/types";
 
 import { notifyActor } from "@repo/lib/push/send";
 
@@ -57,8 +57,18 @@ export async function getActiveAnnouncement(): Promise<Announcement | null> {
   ]);
 
   const dismissedIds = new Set((dismissals ?? []).map((d) => d.announcement_id));
+  // "beta"-targeted announcements go to business owners whose studio is in the
+  // beta cohort — resolved once, and only when such an announcement is live.
+  const needsBeta = (announcements ?? []).some((a) => a.audience.includes("beta"));
+  let isBetaOwner = false;
+  if (needsBeta && actor.type === "client") {
+    const { data } = await admin.from("tenants").select("id").eq("owner_client_id", actor.id).eq("beta", true).limit(1).maybeSingle();
+    isBetaOwner = !!data;
+  }
   const candidate = (announcements ?? []).find(
-    (a) => !dismissedIds.has(a.id) && (a.audience.length === 0 || a.audience.includes(actor.type)),
+    (a) =>
+      !dismissedIds.has(a.id) &&
+      (a.audience.length === 0 || a.audience.includes(actor.type) || (isBetaOwner && a.audience.includes("beta"))),
   );
   return (candidate as Announcement) ?? null;
 }
@@ -114,7 +124,7 @@ function revalidateAnnouncementViews(): void {
   revalidatePath("/dashboard/announcements");
 }
 
-export async function createAnnouncement(input: AnnouncementInput & { audience: AuditActorType[] }): Promise<Result> {
+export async function createAnnouncement(input: AnnouncementInput & { audience: AnnouncementAudience[] }): Promise<Result> {
   const session = await requireCreator();
   const validated = announcementFields(input);
   if ("error" in validated) return { ok: false, error: validated.error };
@@ -136,7 +146,7 @@ export async function createAnnouncement(input: AnnouncementInput & { audience: 
 // Editing sends someone else's announcement back to the boss for approval
 // (the boss's own edits stay approved). Without imageUrl (Alexis edits only
 // the words) the poster, button and link stay as they are.
-export async function updateAnnouncement(id: string, input: AnnouncementInput & { audience: AuditActorType[] }): Promise<Result> {
+export async function updateAnnouncement(id: string, input: AnnouncementInput & { audience: AnnouncementAudience[] }): Promise<Result> {
   const session = await requireCreator();
   const denied = await ownershipError(id, session);
   if (denied) return { ok: false, error: denied };

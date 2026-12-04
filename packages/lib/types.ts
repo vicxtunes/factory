@@ -339,15 +339,19 @@ export interface Station {
 
 export type AuditActorType = "dashboard_user" | "worker" | "designer" | "system" | "client";
 
+// Who an announcement is shown to: the signed-in actor types, plus "beta" —
+// business owners whose studio is in the beta cohort (packages/lib/beta).
+export type AnnouncementAudience = AuditActorType | "beta";
+
 // A one-time "what's new" popup — see supabase/migrations/20260919140000_
-// announcements.sql. `audience` is a subset of AuditActorType's four
-// signed-in values ("system" never applies, there's no session for it);
-// empty means shown to everyone.
+// announcements.sql. `audience` is a subset of the signed-in actor types
+// ("system" never applies, there's no session for it) plus "beta"; empty
+// means shown to everyone.
 export interface Announcement {
   id: string;
   title: string;
   body: string;
-  audience: AuditActorType[];
+  audience: AnnouncementAudience[];
   active: boolean;
   // The dashboard user who created it; only they may edit, hide or delete
   // it (packages/lib/announcements/access.ts). Null if their account was removed.
