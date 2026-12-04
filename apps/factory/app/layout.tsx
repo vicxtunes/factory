@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { Geist_Mono, Outfit } from "next/font/google";
+import { Geist_Mono, Inter, Outfit } from "next/font/google";
 import { SerwistProvider } from "@serwist/turbopack/react";
 import { Toaster } from "@repo/ui/Toaster";
 import { OfflineBanner } from "@repo/ui/pwa/OfflineBanner";
@@ -34,6 +34,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// A heavy grotesque for the ad-flyer headlines (packages/ui/ads flyer templates);
+// the flyer canvas reads it off --font-flyer. Not the app's own UI font.
+const flyerFont = Inter({
+  variable: "--font-flyer",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: "Factory Order Tracker",
   description: app.description,
@@ -64,7 +71,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${outfit.variable} ${geistMono.variable} ${flyerFont.variable} h-full antialiased`}
       // A collapsed sidebar, as this browser last left it (packages/ui/navigation/sidebar.tsx).
       data-sidebar={(await cookies()).get(SIDEBAR_COOKIE)?.value === "1" ? "collapsed" : undefined}
     >

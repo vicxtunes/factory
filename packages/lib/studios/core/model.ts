@@ -16,6 +16,8 @@ export interface MapPoint {
 export interface StudioProfile {
   name: string;
   phone: string | null;
+  /** A second contact number, shown beside the first on flyers. */
+  phone2: string | null;
   email: string | null;
   address: string | null;
   /** Its pin on the map: where directions lead. */
@@ -30,8 +32,8 @@ export interface StudioSocials {
   linkedin: string | null;
 }
 
-/** The profile as the owner saves it: socials only when the form sends them. */
-export type StudioProfileInput = StudioProfile & { socials?: StudioSocials };
+/** The profile as the owner saves it: socials and phone2 only when the form sends them. */
+export type StudioProfileInput = Omit<StudioProfile, "phone2"> & { phone2?: string | null; socials?: StudioSocials };
 
 export interface Studio extends StudioProfile {
   socials: StudioSocials;

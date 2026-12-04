@@ -230,10 +230,14 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
   return out;
 }
 
-/** What a price-list flyer is made from (owner, 2026-12-01): the business, its logo, and each service's packages. */
+/** What a flyer is made from (owner, 2026-12-01): the business, its logo, each service's packages, its contact numbers and the list of services it offers. */
 export interface PriceListData {
   studioName: string;
   logoUrl: string | null;
+  /** The business's contact numbers (phone, phone2), for flyers that show them. */
+  phones: string[];
+  /** Every service the business offers, by name — for the "Book a session" checklist. */
+  serviceNames: string[];
   services: {
     slug: string;
     name: string;
@@ -260,6 +264,8 @@ export async function priceListData(studio: Studio): Promise<PriceListData> {
   return {
     studioName: studio.name,
     logoUrl,
+    phones: [studio.phone, studio.phone2].filter((p): p is string => !!p && !!p.trim()),
+    serviceNames: all.map((sv) => sv.name),
     services: all
       .map((sv, i) => ({
         slug: sv.slug,
