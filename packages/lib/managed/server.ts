@@ -8,7 +8,9 @@ import "server-only";
 // Gated with the rest of Social: adsShown() already needs Social + Messages.
 
 import { isLive, type StudioAd } from "@repo/lib/ads/core";
-import { adPhotos, adsOn, adsSettings, adsShown, listAds, pauseAd, startAd, stopAd, type NewAd } from "@repo/lib/ads/server";
+import { adPhotos, adsOn, adsSettings, adsShown, flyerAlbum, listAds, pauseAd, priceListData, startAd, stopAd, type NewAd, type PriceListData } from "@repo/lib/ads/server";
+import { photos } from "@repo/lib/photos/server";
+import type { UploadTicket } from "@repo/lib/photos/core";
 import { alertTeam } from "@repo/lib/business-messages/alerts";
 import type { LeadRow } from "@repo/lib/business-messages/core";
 import { leadProgress, listLeads } from "@repo/lib/business-messages/leads";
@@ -176,6 +178,35 @@ export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup>
 export async function managedStartAd(tenantId: unknown, input: NewAd, actor: { id: string; name: string }): Promise<{ id: string; awaitingPayment: boolean; total: number }> {
   const studio = await managed(tenantId);
   return startAd(studio, actor, { ...input, pay: "card" });
+}
+
+// ── Ad templates for the business (the price-list flyer) ────────────────────
+// The team makes the same flyer the business would (packages/ui/ads/PriceListDesigner),
+// built from the business's services and photos, saved into its "Ad flyers" album.
+
+/** The business's services, packages and logo, for the price-list flyer. */
+export async function managedPriceList(tenantId: unknown): Promise<PriceListData> {
+  return priceListData(await managed(tenantId));
+}
+
+/** The business's album photos, for a flyer when its service has none of its own. */
+export async function managedFlyerPhotos(tenantId: unknown): Promise<Awaited<ReturnType<typeof adPhotos>>> {
+  return adPhotos(await managed(tenantId));
+}
+
+/** The business's private "Ad flyers" album, where a flyer used as an ad is saved. */
+export async function managedFlyerAlbum(tenantId: unknown): Promise<string> {
+  return flyerAlbum(await managed(tenantId));
+}
+
+/** Upload links for the flyer into the business's album (scoped to the business, so a foreign album is "not found"). */
+export async function managedStartUpload(tenantId: unknown, albumId: string, files: { largeBytes: number; thumbBytes: number }[]): Promise<UploadTicket[]> {
+  return photos.startUpload(studioScope(await managed(tenantId)), albumId, files);
+}
+
+/** After the browser uploaded the flyer: record it on the business. */
+export async function managedConfirmUpload(tenantId: unknown, input: { albumId: string; photoId: string; width: number; height: number; caption: string | null }): Promise<void> {
+  await photos.confirmUpload(studioScope(await managed(tenantId)), input);
 }
 
 // ── The handback (every few minutes, apps/client/instrumentation-node.ts) ────
