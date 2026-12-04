@@ -17,6 +17,7 @@ export const studioIdSchema = z.uuid("That business doesn't exist.");
 export const studioProfileSchema = z.object({
   name: z.string("Give your business a name.").trim().min(1, "Give your business a name.").max(80, "Keep the name under 80 characters."),
   phone: optionalPhone(),
+  phone2: optionalPhone().optional(),
   email: optionalEmail(),
   address: optionalText(200, "Keep the address under 200 characters."),
   location: z

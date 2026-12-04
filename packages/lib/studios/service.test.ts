@@ -20,6 +20,7 @@ function memoryStore() {
         name: owner.name,
         socials: { tiktok: null, instagram: null, facebook: null, linkedin: null },
         phone: null,
+        phone2: null,
         email: null,
         address: null,
         location: null,
@@ -60,7 +61,7 @@ function memoryStore() {
 
 const amina = { clientId: "c-amina", name: "Amina" };
 const brian = { clientId: "c-brian", name: "Brian" };
-const profile = { name: "Amina Studios", phone: "0700 000000", email: null, address: "Kampala", location: null };
+const profile = { name: "Amina Studios", phone: "0700 000000", phone2: null, email: null, address: "Kampala", location: null };
 
 test("opening a studio creates it once, named after the owner", async () => {
   const { store, rows } = memoryStore();

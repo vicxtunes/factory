@@ -23,6 +23,7 @@ export function StudioProfileForm({ profile }: { profile: Studio }) {
   const [form, setForm] = useState({
     name: profile.name,
     phone: profile.phone ?? "",
+    phone2: profile.phone2 ?? "",
     email: profile.email ?? "",
     address: profile.address ?? "",
   });
@@ -44,7 +45,7 @@ export function StudioProfileForm({ profile }: { profile: Studio }) {
       const res = await saveMyStudioProfile({ ...form, location, socials });
       if (!res.ok) return setError(res.error);
       const s = res.data;
-      setForm({ name: s.name, phone: s.phone ?? "", email: s.email ?? "", address: s.address ?? "" });
+      setForm({ name: s.name, phone: s.phone ?? "", phone2: s.phone2 ?? "", email: s.email ?? "", address: s.address ?? "" });
       setLocation(s.location);
       setSocials(socialsForm(s.socials));
       setSaved(true);
@@ -59,6 +60,9 @@ export function StudioProfileForm({ profile }: { profile: Studio }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Phone">
           <PhoneInput value={form.phone} onChange={(phone) => set("phone")({ target: { value: phone } })} />
+        </Field>
+        <Field label="Second phone" hint="Optional. Shown on flyers beside the first.">
+          <PhoneInput value={form.phone2} onChange={(phone) => set("phone2")({ target: { value: phone } })} />
         </Field>
         <Field label="Email">
           <TextInput type="email" value={form.email} onChange={set("email")} maxLength={120} autoComplete="email" />
