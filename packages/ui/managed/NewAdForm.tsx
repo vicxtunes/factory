@@ -5,15 +5,16 @@
 // from the business's Aming card, exactly as the business's own ad would be.
 // One screen, not the business's three-step wizard: the team knows the fields.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AD_BUTTONS, adPrice, type AdButton, type AdInterest, type AdPlace } from "@repo/lib/ads/core";
-import { businessAdSetup, findAdInterests, findAdPlaces, startBusinessAd } from "@repo/lib/managed/actions";
+import { businessAdSetup, businessFlyerAlbum, businessFlyerPhotos, businessPriceList, confirmFlyerUpload, findAdInterests, findAdPlaces, startBusinessAd, startFlyerUpload } from "@repo/lib/managed/actions";
+import { PriceListDesigner, type FlyerForAd, type FlyerSource } from "@repo/ui/ads/PriceListDesigner";
 import { Button } from "@repo/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { FormSheet } from "@repo/ui/FormSheet";
-import { Close } from "@repo/ui/social/editor/icons";
+import { Close, FileText } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 
 type Album = { albumId: string; title: string; photos: { id: string; thumbUrl: string }[] };
@@ -48,6 +49,27 @@ function NewAd({ tenantId, onClose }: { tenantId: string; onClose: () => void })
   const [days, setDays] = useState(7);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [template, setTemplate] = useState(false);
+
+  // The flyer template, built from and saved to this business (packages/lib/managed).
+  const flyerSource = useMemo<FlyerSource>(
+    () => ({
+      priceList: () => businessPriceList(tenantId),
+      photoChoices: () => businessFlyerPhotos(tenantId),
+      flyerAlbum: () => businessFlyerAlbum(tenantId),
+      startUpload: (input) => startFlyerUpload(tenantId, input),
+      confirmUpload: (input) => confirmFlyerUpload(tenantId, input),
+    }),
+    [tenantId],
+  );
+
+  function useFlyer(flyer: FlyerForAd) {
+    setSetup((s) => (s ? { ...s, albums: [{ albumId: flyer.albumId, title: "Flyer", photos: [{ id: flyer.id, thumbUrl: flyer.url }] }, ...s.albums] } : s));
+    setPhoto({ albumId: flyer.albumId, id: flyer.id });
+    if (flyer.serviceSlug) setService(flyer.serviceSlug);
+    setTemplate(false);
+    toast.success("Flyer ready", { description: "It's chosen as the ad's photo." });
+  }
 
   useEffect(() => {
     void businessAdSetup(tenantId).then((r) => {
@@ -77,6 +99,7 @@ function NewAd({ tenantId, onClose }: { tenantId: string; onClose: () => void })
   }
 
   return (
+    <>
     <FormSheet open onClose={onClose} title="New ad for the business" size="lg">
       <div className="space-y-4">
         {setup?.practice ? <p className="rounded-xl bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:bg-warning-500/10">Aming&apos;s ad account isn&apos;t connected — this is a practice ad. Nothing goes to Meta and no money moves.</p> : null}
@@ -89,7 +112,12 @@ function NewAd({ tenantId, onClose }: { tenantId: string; onClose: () => void })
         </Field>
 
         <div>
-          <p className="mb-2 text-xs font-medium text-muted">Photo</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted">Photo</p>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setTemplate(true)}>
+              <FileText className="size-4" /> Use a template
+            </Button>
+          </div>
           {!setup ? (
             <div className="h-24 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
           ) : !setup.albums.length ? (
@@ -159,6 +187,8 @@ function NewAd({ tenantId, onClose }: { tenantId: string; onClose: () => void })
         </div>
       </div>
     </FormSheet>
+    {template ? <PriceListDesigner source={flyerSource} onClose={() => setTemplate(false)} onUseAsAd={useFlyer} /> : null}
+    </>
   );
 }
 

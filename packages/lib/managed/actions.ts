@@ -7,14 +7,15 @@
 import { revalidatePath } from "next/cache";
 
 import type { AdInterest, AdPlace } from "@repo/lib/ads/core";
-import { searchInterests, searchPlaces, type NewAd } from "@repo/lib/ads/server";
+import { searchInterests, searchPlaces, type NewAd, type PriceListData } from "@repo/lib/ads/server";
 import { requireBoss } from "@repo/lib/auth/session";
-import { type Result } from "@repo/lib/kernel/core";
+import { parseInput, type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
+import { uploadConfirmSchema, uploadStartSchema, type UploadTicket } from "@repo/lib/photos/core";
 import { requireStudio } from "@repo/lib/studios/server";
 
 import { ManagedError } from "./core";
-import { managedAdSetup, managedPauseAd, managedReply, managedSetAssistant, managedStartAd, managedStopAd, setManaged, type ManagedAdSetup } from "./server";
+import { managedAdSetup, managedConfirmUpload, managedFlyerAlbum, managedFlyerPhotos, managedPauseAd, managedPriceList, managedReply, managedSetAssistant, managedStartAd, managedStartUpload, managedStopAd, setManaged, type ManagedAdSetup } from "./server";
 
 const MANAGED = (tenantId: string) => `/dashboard/managed/${tenantId}`;
 
@@ -93,5 +94,43 @@ export async function startBusinessAd(tenantId: unknown, input: NewAd): Promise<
     const started = await managedStartAd(tenantId, input, { id: session.userId, name: session.fullName ?? "Aming" });
     revalidatePath(MANAGED(String(tenantId)));
     return started;
+  });
+}
+
+// ── Ad templates for the business (the price-list flyer) ────────────────────
+
+export async function businessPriceList(tenantId: unknown): Promise<Result<PriceListData>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return managedPriceList(tenantId);
+  });
+}
+
+export async function businessFlyerPhotos(tenantId: unknown): Promise<Result<Awaited<ReturnType<typeof managedFlyerPhotos>>>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return managedFlyerPhotos(tenantId);
+  });
+}
+
+export async function businessFlyerAlbum(tenantId: unknown): Promise<Result<string>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    return managedFlyerAlbum(tenantId);
+  });
+}
+
+export async function startFlyerUpload(tenantId: unknown, input: unknown): Promise<Result<UploadTicket[]>> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    const { albumId, files } = parseInput(uploadStartSchema, input);
+    return managedStartUpload(tenantId, albumId, files);
+  });
+}
+
+export async function confirmFlyerUpload(tenantId: unknown, input: unknown): Promise<Result> {
+  return runAction("managed", async () => {
+    await requireBoss();
+    await managedConfirmUpload(tenantId, parseInput(uploadConfirmSchema, input));
   });
 }
