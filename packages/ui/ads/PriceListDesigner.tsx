@@ -27,6 +27,22 @@ type Photo = { id: string; thumbUrl: string; largeUrl: string };
 /** A flyer saved into the business's "Ad flyers" album, for the new-ad form. */
 export type FlyerForAd = { albumId: string; id: string; url: string; serviceSlug: string };
 
+/**
+ * Where the flyer's data comes from and where it's saved. The business's own
+ * Social area uses its session (the default below); the Aming team's factory
+ * side passes tenant-scoped versions so it can make a flyer for any business
+ * it manages (packages/lib/managed).
+ */
+export type FlyerSource = {
+  priceList: typeof priceList;
+  photoChoices: typeof adPhotoChoices;
+  flyerAlbum: typeof adFlyerAlbum;
+  startUpload: typeof startPhotoUpload;
+  confirmUpload: typeof confirmPhotoUpload;
+};
+
+const OWN_BUSINESS: FlyerSource = { priceList, photoChoices: adPhotoChoices, flyerAlbum: adFlyerAlbum, startUpload: startPhotoUpload, confirmUpload: confirmPhotoUpload };
+
 const DEFAULT_NOTE = "Each package can be made just for you. Message us to book your date.";
 
 async function bitmap(url: string | null): Promise<ImageBitmap | null> {
@@ -47,13 +63,13 @@ function fontFamily(): string {
 }
 
 /** The flyer as it would be for this business (its first service with a photo), for the templates page. */
-export function PriceListPreview() {
+export function PriceListPreview({ source = OWN_BUSINESS }: { source?: FlyerSource }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "drawn" | "none">("loading");
   useEffect(() => {
     let live = true;
     void (async () => {
-      const r = await priceList();
+      const r = await source.priceList();
       const service = r.ok ? (r.data!.services.find((s) => s.photos.length) ?? r.data!.services[0]) : null;
       if (!r.ok || !service) return live && setState("none");
       const family = fontFamily();
@@ -67,7 +83,7 @@ export function PriceListPreview() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [source]);
   return (
     <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#1c0b04]">
       <canvas ref={ref} className={`block size-full ${state === "drawn" ? "" : "invisible"}`} />
@@ -98,7 +114,7 @@ function MiniFlyer({ spec, photo, logo, chosen, onPick }: { spec: Spec; photo: P
   );
 }
 
-export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void }) {
+export function PriceListDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS }: { onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void; source?: FlyerSource }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const nameChosen = useRef(false);
   const [data, setData] = useState<PriceListData | null>(null);
@@ -116,7 +132,7 @@ export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void priceList().then((r) => {
+    void source.priceList().then((r) => {
       if (!r.ok) return setError(r.error);
       setData(r.data!);
       const first = r.data!.services[0];
@@ -127,12 +143,12 @@ export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void;
       }
     });
     // For a service with no photos on its page: the business's albums.
-    void adPhotoChoices().then((r) => r.ok && setAlbumPhotos(r.data!.flatMap((a) => a.photos)));
+    void source.photoChoices().then((r) => r.ok && setAlbumPhotos(r.data!.flatMap((a) => a.photos)));
     const family = fontFamily();
     void Promise.all([300, 400, 500, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${family}`)))
       .catch(() => {})
       .then(() => setFont(family));
-  }, []);
+  }, [source]);
 
   const service = data?.services.find((s) => s.slug === serviceSlug) ?? null;
   const photos = service?.photos.length ? service.photos : albumPhotos;
@@ -169,13 +185,13 @@ export function PriceListDesigner({ onClose, onUseAsAd }: { onClose: () => void;
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.92));
       if (!blob) throw new Error("This device couldn't make the flyer.");
       const r = await resizeForUpload(new File([blob], "flyer.jpg", { type: "image/jpeg" }));
-      const album = await adFlyerAlbum();
+      const album = await source.flyerAlbum();
       if (!album.ok) throw new Error(album.error);
-      const start = await startPhotoUpload({ albumId: album.data!, files: [{ largeBytes: r.large.size, thumbBytes: r.thumb.size }] });
+      const start = await source.startUpload({ albumId: album.data!, files: [{ largeBytes: r.large.size, thumbBytes: r.thumb.size }] });
       if (!start.ok) throw new Error(start.error);
       const ticket = start.data![0]!;
       await Promise.all([putSigned(ticket.largeUrl, r.large, () => {}), putSigned(ticket.thumbUrl, r.thumb, () => {})]);
-      const done = await confirmPhotoUpload({ albumId: album.data!, photoId: ticket.photoId, width: r.width, height: r.height, caption: `${spec.service.name} price list` });
+      const done = await source.confirmUpload({ albumId: album.data!, photoId: ticket.photoId, width: r.width, height: r.height, caption: `${spec.service.name} price list` });
       if (!done.ok) throw new Error(done.error);
       const url = await new Promise<string>((res) => {
         const read = new FileReader();
