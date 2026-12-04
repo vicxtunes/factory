@@ -188,16 +188,17 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   ctx.fillStyle = side;
   ctx.fillRect(0, 0, W, H);
 
-  // Warm light leaks on the right, like the reference.
+  // A restrained warm rim off the right edge — like the reference, not a flare.
+  // Centres sit well off-canvas so only the edge catches the light.
   ctx.save();
-  ctx.globalCompositeOperation = "lighter";
+  ctx.globalCompositeOperation = "soft-light";
   for (const [gx, gy, gr, a] of [
-    [W * 1.02, H * 0.14, 520, 0.5],
-    [W * 1.05, H * 0.82, 460, 0.42],
+    [W * 1.12, H * 0.2, 560, 0.5],
+    [W * 1.16, H * 0.78, 500, 0.4],
   ] as const) {
-    const g = ctx.createRadialGradient(gx, gy, 20, gx, gy, gr);
-    g.addColorStop(0, `rgba(245,170,70,${a})`);
-    g.addColorStop(1, "rgba(245,170,70,0)");
+    const g = ctx.createRadialGradient(gx, gy, 40, gx, gy, gr);
+    g.addColorStop(0, `rgba(248,176,86,${a})`);
+    g.addColorStop(1, "rgba(248,176,86,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
