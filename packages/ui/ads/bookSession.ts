@@ -239,6 +239,8 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   const pillH = 76;
   const pillY = H - 70 - pillH;
   let pillBottom = H - 70;
+  // The services text matches the contact numbers' size (set below).
+  let contactSize = 34;
   if (phones.length) {
     const label = phones.join("   /   ");
     const iconS = 36;
@@ -250,6 +252,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     while (ps > 18 && iconS + gap + ctx.measureText(label).width + sidePad * 2 > boxW) {
       ctx.font = f(600, (ps -= 1));
     }
+    contactSize = ps;
     const contentW = iconS + gap + ctx.measureText(label).width;
     const startX = x0 + (boxW - contentW) / 2; // centre the icon + numbers
     ctx.strokeStyle = "rgba(255,255,255,0.22)";
@@ -284,9 +287,9 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     ctx.roundRect(x0, cardTop, cardW, cardH, boxR);
     ctx.fill();
     ctx.stroke();
-    const tickR = 22;
-    const fontSize = Math.min(40, rowH - 26);
-    ctx.font = f(500, fontSize);
+    const tickR = 14;
+    const fontSize = contactSize; // same size as the contact numbers
+    ctx.font = f(300, fontSize); // semi-light
     services.forEach((s, i) => {
       const cy = cardTop + pad + rowH / 2 + i * rowH - (rowH - 46) / 2;
       tick(ctx, x0 + pad + tickR, cy, tickR, accent);
