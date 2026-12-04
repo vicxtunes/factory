@@ -54,10 +54,10 @@ export function BookSessionPreview({ source = OWN_BUSINESS }: { source?: FlyerSo
       const font = readFont("--font-outfit", "sans-serif");
       const headFont = readFont("--font-flyer", font);
       await Promise.all([300, 500, 700, 800].flatMap((w) => [document.fonts.load(`${w} 40px ${font}`), document.fonts.load(`${w} 40px ${headFont}`)])).catch(() => {});
-      const [photo, logo] = await Promise.all([bitmap(pick?.thumbUrl ?? null), bitmap(r.data!.logoUrl)]);
+      const [photo, logo, camera] = await Promise.all([bitmap(pick?.thumbUrl ?? null), bitmap(r.data!.logoUrl), bitmap("/flyer/camera.webp")]);
       if (!live || !ref.current) return;
       const values = bookSessionDefaults(r.data!);
-      draw(ref.current, 480, { ...values, studioName: r.data!.studioName, font, headFont }, photo, logo);
+      draw(ref.current, 480, { ...values, studioName: r.data!.studioName, font, headFont }, photo, logo, camera);
       setState("drawn");
     })();
     return () => {
@@ -77,10 +77,12 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
   const preview = useRef<HTMLCanvasElement>(null);
   const [studioName, setStudioName] = useState("");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [brandColor, setBrandColor] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [v, setV] = useState<BookSessionValues | null>(null);
   const [images, setImages] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null }>({ photo: null, logo: null });
+  const [camera, setCamera] = useState<ImageBitmap | null>(null);
   const [fonts, setFonts] = useState<{ font: string; headFont: string } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
       if (!r.ok) return setError(r.error);
       setStudioName(r.data!.studioName);
       setLogoUrl(r.data!.logoUrl);
+      setBrandColor(r.data!.brandColor);
       setV(bookSessionDefaults(r.data!));
       const svcPhotos = r.data!.services.flatMap((s) => s.photos);
       if (svcPhotos[0]) setPhotoId(svcPhotos[0].id);
@@ -119,10 +122,19 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
     };
   }, [photo?.largeUrl, logoUrl]);
 
+  // The camera graphic is a fixed template asset — load it once.
+  useEffect(() => {
+    let live = true;
+    void bitmap("/flyer/camera.webp").then((c) => live && setCamera(c));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const spec = v && fonts ? { ...v, studioName, font: fonts.font, headFont: fonts.headFont } : null;
 
   useEffect(() => {
-    if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo);
+    if (spec && preview.current) draw(preview.current, 1080, spec, images.photo, images.logo, camera);
   });
 
   async function useAsAd() {
@@ -130,7 +142,7 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
     setSaving("ad");
     try {
       const canvas = document.createElement("canvas");
-      draw(canvas, 1080, spec, images.photo, images.logo);
+      draw(canvas, 1080, spec, images.photo, images.logo, camera);
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.92));
       if (!blob) throw new Error("This device couldn't make the flyer.");
       const r = await resizeForUpload(new File([blob], "flyer.jpg", { type: "image/jpeg" }));
@@ -160,7 +172,7 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
     await new Promise((r) => setTimeout(r, 30));
     try {
       const canvas = document.createElement("canvas");
-      draw(canvas, width, spec, images.photo, images.logo);
+      draw(canvas, width, spec, images.photo, images.logo, camera);
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.95));
       canvas.width = canvas.height = 0;
       if (!blob) throw new Error("too big");
@@ -259,9 +271,12 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
 
           <div>
             <p className="mb-2 text-xs font-medium text-muted">Accent</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {brandColor?.trim() ? (
+                <button type="button" aria-label="Brand colour" title="Brand colour" onClick={() => set("accent", brandColor.trim())} className={`size-9 rounded-full border border-border ${v?.accent === brandColor.trim() ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-surface" : ""}`} style={{ background: brandColor.trim() }} />
+              ) : null}
               {(Object.keys(ACCENTS) as Accent[]).map((a) => (
-                <button key={a} type="button" aria-label={a} title={a} onClick={() => set("accent", a)} className={`size-9 rounded-full border border-border ${v?.accent === a ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-surface" : ""}`} style={{ background: `linear-gradient(135deg, ${ACCENTS[a][0]}, ${ACCENTS[a][1]})` }} />
+                <button key={a} type="button" aria-label={a} title={a} onClick={() => set("accent", ACCENTS[a][0])} className={`size-9 rounded-full border border-border ${v?.accent === ACCENTS[a][0] ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-surface" : ""}`} style={{ background: `linear-gradient(135deg, ${ACCENTS[a][0]}, ${ACCENTS[a][1]})` }} />
               ))}
             </div>
           </div>

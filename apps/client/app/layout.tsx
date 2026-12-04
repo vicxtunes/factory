@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { Geist_Mono, Inter, Outfit } from "next/font/google";
+import { Geist_Mono, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import { SerwistProvider } from "@serwist/turbopack/react";
 import { Toaster } from "@repo/ui/Toaster";
 import { OfflineBanner } from "@repo/ui/pwa/OfflineBanner";
@@ -37,11 +38,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-// A heavy grotesque for the ad-flyer headlines (packages/ui/ads flyer templates);
-// the flyer canvas reads it off --font-flyer. Not the app's own UI font.
-const flyerFont = Inter({
+// The heavy grotesque for the ad-flyer headlines (packages/ui/ads flyer templates):
+// Cabinet Grotesk Extrabold, self-hosted (ITF Free Font License, ./fonts). The
+// flyer canvas reads it off --font-flyer. Not the app's own UI font.
+const flyerFont = localFont({
+  src: "./fonts/CabinetGrotesk-Extrabold.woff2",
+  weight: "800",
   variable: "--font-flyer",
-  subsets: ["latin"],
 });
 
 // Links in share previews (WhatsApp, Facebook, …) must be full addresses: the

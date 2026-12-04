@@ -4,7 +4,7 @@
 // contact numbers in a pill, and a drawn camera lens. One 1080×1350 layout,
 // drawn at any size. Sister to ./flyer.ts (the price-list flyer).
 
-import { ACCENTS, cleanLogo, wrap, type Accent, H, W } from "./flyer";
+import { ACCENTS, cleanLogo, wrap, H, W } from "./flyer";
 
 /** The editable parts of a Book-a-Session flyer. */
 export type BookSessionValues = {
@@ -13,7 +13,8 @@ export type BookSessionValues = {
   services: string[];
   /** Contact numbers shown in the pill at the foot. */
   phones: string[];
-  accent: Accent;
+  /** Accent colour (hex) — the ticks, pill icon and lens rim. Defaults to the business's brand colour. */
+  accent: string;
   /** The name beside the logo (off when the logo already says it). */
   showName: boolean;
   /** Moves the photo across (0 left … 1 right). */
@@ -33,72 +34,24 @@ export type BookSessionSpec = BookSessionValues & {
 
 const BG = "#0b0b0d";
 
-/** The business's defaults for a new flyer: its services, its numbers. */
-export function bookSessionDefaults(data: { serviceNames: string[]; phones: string[] }): BookSessionValues {
+/** A warm gold, used when the business has set no brand colour. */
+export const DEFAULT_ACCENT = ACCENTS.Gold[0];
+
+/** The business's defaults for a new flyer: its services, its numbers, its brand colour. */
+export function bookSessionDefaults(data: { serviceNames: string[]; phones: string[]; brandColor?: string | null }): BookSessionValues {
   const fallback = ["Birthdays", "Weddings", "Special Ceremonies", "Photoshoots", "Business Shoots", "Trips & Tours Shoots"];
   const services = (data.serviceNames.length ? data.serviceNames : fallback).slice(0, 6);
-  return { headline: "Book a Session With Us", services, phones: data.phones, accent: "Gold", showName: true, focus: 0.55, zoom: 1.15 };
+  const accent = data.brandColor?.trim() || DEFAULT_ACCENT;
+  return { headline: "Book a Session With Us", services, phones: data.phones, accent, showName: true, focus: 0.55, zoom: 1.15 };
 }
 
-/** A filled camera-lens, drawn (ours — no stock image): rings of glass with a warm rim and a highlight. */
-function lens(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, accent: string): void {
-  // Soft warm glow behind it.
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  const glow = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.7);
-  glow.addColorStop(0, "rgba(245,170,70,0.45)");
-  glow.addColorStop(1, "rgba(245,170,70,0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Barrel.
-  ctx.fillStyle = "#1a1a1d";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-
-  const rings: [number, string][] = [
-    [0.92, "#000000"],
-    [0.86, "#2c2c31"],
-    [0.8, "#0e0e10"],
-    [0.66, "#17171a"],
-    [0.52, "#070708"],
-  ];
-  for (const [f, col] of rings) {
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * f, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Warm rim catching the light.
-  ctx.lineWidth = r * 0.03;
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.7;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.73, Math.PI * 0.1, Math.PI * 0.9);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  // Glass centre with a blue-green sheen and a bright highlight.
-  const glass = ctx.createRadialGradient(cx - r * 0.18, cy - r * 0.18, r * 0.02, cx, cy, r * 0.5);
-  glass.addColorStop(0, "#3b4a55");
-  glass.addColorStop(0.6, "#121a20");
-  glass.addColorStop(1, "#05070a");
-  ctx.fillStyle = glass;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.8)";
-  ctx.beginPath();
-  ctx.ellipse(cx - r * 0.2, cy - r * 0.22, r * 0.12, r * 0.07, -Math.PI / 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(245,170,70,0.5)";
-  ctx.beginPath();
-  ctx.ellipse(cx + r * 0.22, cy + r * 0.18, r * 0.05, r * 0.03, -Math.PI / 4, 0, Math.PI * 2);
-  ctx.fill();
+/** `#rgb`/`#rrggbb` → an `rgba(…)` string at alpha `a`; falls back to a warm tone. */
+function hexA(hex: string, a: number): string {
+  const h = hex.trim().replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = Number.parseInt(full, 16);
+  if (full.length !== 6 || Number.isNaN(n)) return `rgba(248,176,86,${a})`;
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
 /** A small check in a filled circle. */
@@ -144,7 +97,7 @@ function handset(ctx: CanvasRenderingContext2D, x: number, y: number, s: number,
   ctx.restore();
 }
 
-export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSessionSpec, photo: ImageBitmap | null, logo: ImageBitmap | null): void {
+export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSessionSpec, photo: ImageBitmap | null, logo: ImageBitmap | null, camera: ImageBitmap | null): void {
   const height = Math.round((width * H) / W);
   canvas.width = width;
   canvas.height = height;
@@ -153,7 +106,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   const u = width / W;
   ctx.scale(u, u);
   ctx.textBaseline = "alphabetic";
-  const accent = ACCENTS[spec.accent][0];
+  const accent = spec.accent;
   const f = (weight: number, size: number) => `${weight} ${size}px ${spec.font}`;
   const head = (weight: number, size: number) => `${weight} ${size}px ${spec.headFont}`;
 
@@ -205,9 +158,31 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   ctx.restore();
 
   const x0 = 72;
+  // Text lives in the left column; the camera graphic fills the right.
+  const colR = Math.round(W * 0.56);
 
-  // The camera lens, bottom-right (drawn before the foot text so the pill can sit over its glow).
-  lens(ctx, W - 212, H - 250, 188, accent);
+  // The camera, bottom-right — the supplied graphic, bleeding off the corner, on a
+  // soft accent glow (drawn before the foot text so the pill can sit over it).
+  if (camera) {
+    const dh = H * 0.72;
+    const dw = (camera.width / camera.height) * dh;
+    const cxImg = W - dw + dw * 0.28; // bleed ~28% off the right edge
+    const cyImg = H - dh + 60; // sit low, a little bleed past the foot
+    const gcx = cxImg + dw * 0.42;
+    const gcy = cyImg + dh * 0.3;
+    const gr = dw * 0.72;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const glow = ctx.createRadialGradient(gcx, gcy, 20, gcx, gcy, gr);
+    glow.addColorStop(0, hexA(accent, 0.3));
+    glow.addColorStop(1, hexA(accent, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(gcx, gcy, gr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.drawImage(camera, cxImg, cyImg, dw, dh);
+  }
 
   // Logo and name, top-right.
   ctx.fillStyle = "#ffffff";
@@ -229,8 +204,8 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     ctx.textAlign = "left";
   }
 
-  // Headline, left, heavy, shrinking to fit up to 3 lines.
-  const maxW = W - 2 * x0;
+  // Headline, left column, heavy, shrinking to fit up to 3 lines.
+  const maxW = colR - x0;
   let size = 158;
   ctx.font = head(800, size);
   while (size > 70 && (wrap(ctx, spec.headline, maxW, 0).length > 3 || wrap(ctx, spec.headline, maxW, 0).some((l) => ctx.measureText(l).width > maxW))) {
@@ -274,7 +249,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   if (services.length) {
     const cardTop = headBottom + 44;
     const cardBottom = pillBottom - 34;
-    const cardW = Math.min(640, W - x0 - 150);
+    const cardW = colR - x0;
     const pad = 36;
     const room = cardBottom - cardTop;
     let rowH = 72;

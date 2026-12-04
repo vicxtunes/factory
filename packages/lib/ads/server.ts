@@ -234,6 +234,8 @@ export async function adPhotos(studio: Studio): Promise<{ albumId: string; title
 export interface PriceListData {
   studioName: string;
   logoUrl: string | null;
+  /** The business's brand colour (hex), for flyers that accent with it. */
+  brandColor: string | null;
   /** The business's contact numbers (phone, phone2), for flyers that show them. */
   phones: string[];
   /** Every service the business offers, by name — for the "Book a session" checklist. */
@@ -264,6 +266,7 @@ export async function priceListData(studio: Studio): Promise<PriceListData> {
   return {
     studioName: studio.name,
     logoUrl,
+    brandColor: studio.brandColor,
     phones: [studio.phone, studio.phone2].filter((p): p is string => !!p && !!p.trim()),
     serviceNames: all.map((sv) => sv.name),
     services: all
