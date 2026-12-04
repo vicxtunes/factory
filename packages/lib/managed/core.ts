@@ -2,7 +2,7 @@
 // answering its leads to the Aming team with one tap. Free; the business's
 // value is the clients its converted leads become. Pure; safe on client and
 // server. The database side is on tenants (managed_at, managed_by) and
-// business_leads (handback_at): supabase/migrations/20270210100000_managed_ads_leads.sql.
+// business_leads (handback_at): supabase/migrations/20270213100000_managed_ads_leads.sql.
 
 import { AppError } from "@repo/lib/kernel/core";
 

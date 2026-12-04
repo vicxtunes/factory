@@ -219,6 +219,12 @@ async function handBack(tenantId: string, since: string): Promise<void> {
     const { data: claimed } = await db().from("business_leads").update({ handback_at: new Date().toISOString() }).eq("id", l.id).is("handback_at", null).select("id").maybeSingle();
     if (!claimed) continue;
     const who = nameOf.get(l.customer_id) ?? "A client";
-    await alertTeam(studio, { title: "New client from your managed ads", body: `${who} booked after Aming's team handled your ad and chat. They're now your client.`, url: "/studio/leads", button: "See your leads" });
+    try {
+      await alertTeam(studio, { title: "New client from your managed ads", body: `${who} booked after Aming's team handled your ad and chat. They're now your client.`, url: "/studio/leads", button: "See your leads" });
+    } catch (err) {
+      // Telling the business failed: give the claim back so a later round retries it.
+      await db().from("business_leads").update({ handback_at: null }).eq("id", l.id);
+      console.error("managed: handback alert failed, retrying later:", l.id, err);
+    }
   }
 }
