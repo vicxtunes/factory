@@ -135,6 +135,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard/clients", label: "Clients", icon: "clients", visible: sees("clients") },
       // Clients' own photography studios (packages/lib/studios).
       { href: "/dashboard/studios", label: "Businesses", icon: "studio", visible: sees("studios") },
+      // The beta whitelist: which businesses get new features before public release (packages/lib/beta).
+      { href: "/dashboard/beta", label: "Beta access", icon: "marketing", visible: (v) => can(v.access, "studios", "manage") },
       // Ready-made services with packages that businesses start from (packages/lib/offerings, "Templates").
       { href: "/dashboard/service-templates", label: "Service templates", icon: "products", visible: (v) => can(v.access, "studios", "manage") },
       { href: "/dashboard/agents", label: "Agents", icon: "agents", visible: sees("agents") },
