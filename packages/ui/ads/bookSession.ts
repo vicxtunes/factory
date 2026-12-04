@@ -160,6 +160,9 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   const x0 = 72;
   // Text lives in the left column; the camera graphic fills the right.
   const colR = Math.round(W * 0.56);
+  // The services card and the contact pill share this width (and left edge).
+  const boxW = colR - x0;
+  const boxR = 16; // modest corner radius, like the reference
 
   // The camera lens, bottom-right — bleeding off the corner on a soft accent glow
   // (drawn before the foot text so the pill can sit over it).
@@ -182,7 +185,12 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     ctx.arc(gcx, gcy, gr, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.drawImage(camera, cxImg, cyImg, dw, dh);
+    // Flipped horizontally so the glass faces the text, like the reference.
+    ctx.save();
+    ctx.translate(cxImg + dw, cyImg);
+    ctx.scale(-1, 1);
+    ctx.drawImage(camera, 0, 0, dw, dh);
+    ctx.restore();
   }
 
   // Logo and name, top-right.
@@ -209,7 +217,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   // like the reference (set with the font, so wrapping measures it too).
   const canTrack = "letterSpacing" in ctx;
   const setHead = (s: number) => {
-    ctx.font = head(800, s);
+    ctx.font = head(700, s);
     if (canTrack) ctx.letterSpacing = `${(-s * 0.03).toFixed(1)}px`;
   };
   const maxW = colR - x0;
@@ -219,7 +227,7 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     setHead((size -= 4));
   }
   const hlines = wrap(ctx, spec.headline, maxW, 0).slice(0, 3);
-  const lineH = size * 0.98;
+  const lineH = size * 0.88; // tight leading, like the reference
   const headTop = 560 - ((hlines.length - 1) * lineH) / 2;
   ctx.fillStyle = "#ffffff";
   hlines.forEach((l, i) => ctx.fillText(l, x0, headTop + size * 0.74 + i * lineH));
@@ -232,23 +240,28 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   const pillY = H - 70 - pillH;
   let pillBottom = H - 70;
   if (phones.length) {
-    ctx.font = f(700, 34);
-    const label = phones.join("  /  ");
-    const textW = ctx.measureText(label).width;
-    const padL = 34;
-    const iconS = 40;
-    const gap = 20;
-    const pillW = padL + iconS + gap + textW + 40;
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    const label = phones.join("   /   ");
+    const iconS = 36;
+    const gap = 16;
+    const sidePad = 28;
+    // Shrink the numbers until the icon + text fit inside the fixed-width pill.
+    let ps = 34;
+    ctx.font = f(600, ps);
+    while (ps > 18 && iconS + gap + ctx.measureText(label).width + sidePad * 2 > boxW) {
+      ctx.font = f(600, (ps -= 1));
+    }
+    const contentW = iconS + gap + ctx.measureText(label).width;
+    const startX = x0 + (boxW - contentW) / 2; // centre the icon + numbers
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
     ctx.lineWidth = 2;
     ctx.fillStyle = "rgba(10,10,12,0.5)";
     ctx.beginPath();
-    ctx.roundRect(x0, pillY, pillW, pillH, pillH / 2);
+    ctx.roundRect(x0, pillY, boxW, pillH, boxR);
     ctx.fill();
     ctx.stroke();
-    handset(ctx, x0 + padL, pillY + (pillH - iconS) / 2, iconS, accent);
+    handset(ctx, startX, pillY + (pillH - iconS) / 2, iconS, accent);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(label, x0 + padL + iconS + gap, pillY + pillH / 2 + 12);
+    ctx.fillText(label, startX + iconS + gap, pillY + pillH / 2 + ps * 0.35);
     pillBottom = pillY;
   }
 
@@ -257,28 +270,30 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   if (services.length) {
     const cardTop = headBottom + 44;
     const cardBottom = pillBottom - 34;
-    const cardW = colR - x0;
+    const cardW = boxW;
     const pad = 30;
     const room = cardBottom - cardTop;
-    // Compact rows (like the reference); shrink only if the space is tight.
-    let rowH = 60;
-    while (rowH > 44 && services.length * rowH + pad * 2 > room) rowH -= 2;
+    // Roomy rows like the reference; shrink only if the space is tight.
+    let rowH = 72;
+    while (rowH > 46 && services.length * rowH + pad * 2 > room) rowH -= 2;
     const cardH = services.length * rowH + pad * 2 - (rowH - 46);
     ctx.fillStyle = "rgba(10,10,12,0.6)";
     ctx.strokeStyle = "rgba(255,255,255,0.1)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x0, cardTop, cardW, cardH, 28);
+    ctx.roundRect(x0, cardTop, cardW, cardH, boxR);
     ctx.fill();
     ctx.stroke();
-    const fontSize = Math.min(34, rowH - 26);
+    const tickR = 22;
+    const fontSize = Math.min(40, rowH - 26);
     ctx.font = f(500, fontSize);
     services.forEach((s, i) => {
       const cy = cardTop + pad + rowH / 2 + i * rowH - (rowH - 46) / 2;
-      tick(ctx, x0 + pad + 18, cy, 18, accent);
+      tick(ctx, x0 + pad + tickR, cy, tickR, accent);
       ctx.fillStyle = "#ffffff";
-      const text = wrap(ctx, s, cardW - pad * 2 - 54, 0)[0] ?? s;
-      ctx.fillText(text, x0 + pad + 54, cy + fontSize * 0.36);
+      const textX = x0 + pad + tickR * 2 + 20;
+      const text = wrap(ctx, s, cardW - (textX - x0) - pad, 0)[0] ?? s;
+      ctx.fillText(text, textX, cy + fontSize * 0.36);
     });
   }
 }

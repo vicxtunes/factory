@@ -39,8 +39,8 @@ const geistMono = Geist_Mono({
 // Cabinet Grotesk Extrabold, self-hosted (ITF Free Font License, ./fonts). The
 // flyer canvas reads it off --font-flyer. Not the app's own UI font.
 const flyerFont = localFont({
-  src: "./fonts/CabinetGrotesk-Extrabold.woff2",
-  weight: "800",
+  src: "./fonts/CabinetGrotesk-Variable.woff2",
+  weight: "100 900",
   variable: "--font-flyer",
 });
 
