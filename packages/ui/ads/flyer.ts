@@ -28,7 +28,7 @@ export type Spec = {
 };
 
 /** Text with even letter spacing, drawn letter by letter (canvas spacing isn't in every browser); returns its width. */
-function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number, draw = true): number {
+export function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number, draw = true): number {
   let at = x;
   for (const ch of text) {
     if (draw) ctx.fillText(ch, at, y);
@@ -37,7 +37,7 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
   return at - x - (text ? gap : 0);
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, max: number, gap: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, max: number, gap: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(/\s+/).filter(Boolean)) {

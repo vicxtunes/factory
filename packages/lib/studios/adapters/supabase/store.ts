@@ -14,7 +14,7 @@ interface Row {
   owner_client_id: string;
   name: string;
   phone: string | null;
-  phone2: string | null;
+  phone2?: string | null;
   email: string | null;
   address: string | null;
   latitude: number | null;
@@ -33,14 +33,14 @@ interface Row {
   show_on_aming: boolean;
 }
 
-const COLUMNS = "id, owner_client_id, name, phone, phone2, email, address, latitude, longitude, currency, locale, time_zone, created_at, status, logo_key, brand_color, show_on_aming"; // + tiktok_url, instagram_url, facebook_url, linkedin_url once 20270118100000 is on live
+const COLUMNS = "id, owner_client_id, name, phone, email, address, latitude, longitude, currency, locale, time_zone, created_at, status, logo_key, brand_color, show_on_aming"; // + tiktok_url, instagram_url, facebook_url, linkedin_url once 20270118100000 is on live; + phone2 once 20270214100000 is on live
 
 const toStudio = (r: Row): Studio => ({
   id: r.id,
   ownerClientId: r.owner_client_id,
   name: r.name,
   phone: r.phone,
-  phone2: r.phone2,
+  phone2: r.phone2 ?? null,
   email: r.email,
   address: r.address,
   location: r.latitude != null && r.longitude != null ? { lat: r.latitude, lng: r.longitude } : null,

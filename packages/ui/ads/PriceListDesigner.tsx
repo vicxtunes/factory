@@ -41,7 +41,7 @@ export type FlyerSource = {
   confirmUpload: typeof confirmPhotoUpload;
 };
 
-const OWN_BUSINESS: FlyerSource = { priceList, photoChoices: adPhotoChoices, flyerAlbum: adFlyerAlbum, startUpload: startPhotoUpload, confirmUpload: confirmPhotoUpload };
+export const OWN_BUSINESS: FlyerSource = { priceList, photoChoices: adPhotoChoices, flyerAlbum: adFlyerAlbum, startUpload: startPhotoUpload, confirmUpload: confirmPhotoUpload };
 
 const DEFAULT_NOTE = "Each package can be made just for you. Message us to book your date.";
 
