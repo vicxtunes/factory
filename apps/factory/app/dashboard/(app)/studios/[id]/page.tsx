@@ -9,7 +9,6 @@ import { Skeleton } from "@repo/ui/Skeleton";
 import { CardGridSkeleton, ChartsSkeleton, ChipRowSkeleton, PanelStackSkeleton, RowsSkeleton, StatTilesSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { ReviewCard } from "@repo/ui/studio-access/ReviewCard";
-import { BetaToggle } from "@repo/ui/studios/BetaToggle";
 import { AccountsOverview } from "@repo/ui/accounting/AccountsOverview";
 import { PeriodPicker } from "@repo/ui/accounting/PeriodPicker";
 import { InvoicesList } from "@repo/ui/billing/InvoicesList";
@@ -28,7 +27,6 @@ import { projects } from "@repo/lib/projects/server";
 import { photos } from "@repo/lib/photos/server";
 import { studioOrders } from "@repo/lib/studio-orders/server";
 import { studioAccess } from "@repo/lib/studio-access/server";
-import { isBeta } from "@repo/lib/beta/server";
 import { portal, studioUrl } from "@repo/lib/studio-portal/server";
 import { tasks } from "@repo/lib/tasks/server";
 import { team } from "@repo/lib/team/server";
@@ -77,12 +75,6 @@ export default async function StudioPage({
         <SectionLabel>Photo storage</SectionLabel>
         <Loading skeleton={<Skeleton className="h-16 w-full" />}>
           <Storage studio={studio} scope={scope} />
-        </Loading>
-      </section>
-      <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-theme-xs">
-        <SectionLabel>Beta features</SectionLabel>
-        <Loading skeleton={<Skeleton className="h-10 w-full" />}>
-          <Beta studio={studio} />
         </Loading>
       </section>
       <section className="space-y-4">
@@ -197,13 +189,6 @@ async function About({ studio, scope }: Of & { studio: StudioListing }) {
       </dl>
     </>
   );
-}
-
-// Messages and Social are beta-only before public release; Aming adds a business here.
-async function Beta({ studio }: { studio: StudioListing }) {
-  const [on, session] = await Promise.all([isBeta(studio.id), getDashboardSession()]);
-  if (!sessionCan(session, "studios", "manage")) return <p className="text-sm text-muted">{on ? "In the beta." : "Not in the beta."}</p>;
-  return <BetaToggle studioId={studio.id} on={on} />;
 }
 
 async function Storage({ studio, scope }: Of & { studio: StudioListing }) {

@@ -14,6 +14,12 @@ export async function isBeta(tenantId: string): Promise<boolean> {
   return data?.beta === true;
 }
 
+/** The tenant ids currently in the beta — for the beta page to mark its list. */
+export async function betaIds(): Promise<Set<string>> {
+  const { data } = await db().from("tenants").select("id").eq("beta", true).returns<{ id: string }[]>();
+  return new Set((data ?? []).map((r) => r.id));
+}
+
 /** Aming adds a business to the beta, or takes it out. */
 export async function setBeta(tenantId: string, on: boolean): Promise<void> {
   const { error } = await db().from("tenants").update({ beta: on }).eq("id", tenantId);

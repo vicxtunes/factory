@@ -12,10 +12,11 @@ export function BetaToggle({ studioId, on }: { studioId: string; on: boolean }) 
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="text-sm">{on ? "In the beta — gets new features early." : "Not in the beta."}</span>
+    <div className="flex items-center justify-end gap-2">
+      {error ? <span className="text-xs text-error-600 dark:text-error-400">{error}</span> : null}
       <Button
         variant={on ? "secondary" : "primary"}
+        size="sm"
         loading={pending}
         onClick={() => {
           setError(null);
@@ -26,9 +27,8 @@ export function BetaToggle({ studioId, on }: { studioId: string; on: boolean }) 
           });
         }}
       >
-        {on ? "Remove from beta" : "Add to beta"}
+        {on ? "Remove" : "Add to beta"}
       </Button>
-      {error ? <p className="w-full text-sm text-error-600 dark:text-error-400">{error}</p> : null}
     </div>
   );
 }

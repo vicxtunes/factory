@@ -16,6 +16,6 @@ export async function setStudioBeta(studioId: unknown, on: unknown): Promise<Res
     if (!sessionCan(await getDashboardSession(), "studios", "manage")) throw new AppError("You don't have access to this. Ask the boss.");
     const id = parseInput(studioIdSchema, studioId);
     await setBeta(id, on === true);
-    revalidatePath(`/dashboard/studios/${id}`);
+    revalidatePath("/dashboard/beta");
   });
 }
