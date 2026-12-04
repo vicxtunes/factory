@@ -7,8 +7,12 @@
 -- owner can turn it on or off.
 
 -- When the owner handed ads & leads to Aming (null: not managed), and who did.
+-- managed_by is a plain uuid, not a foreign key to clients: tenants already
+-- references clients (owner_client_id), and a second clients relationship makes
+-- PostgREST refuse to embed clients on tenants ("more than one relationship was
+-- found"), which breaks loading a business. The id alone is enough for the record.
 alter table tenants add column managed_at timestamptz;
-alter table tenants add column managed_by uuid references clients(id) on delete set null;
+alter table tenants add column managed_by uuid;
 
 -- A managed lead is one started while the business was managed (created_at >=
 -- the tenant's managed_at). When it books or pays, the business's team is told
