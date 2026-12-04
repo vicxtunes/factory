@@ -317,7 +317,11 @@ function NewAd({ tenantId, onClose }: { tenantId: string; onClose: () => void })
         </div>
       </div>
     </FormSheet>
-    {template ? <PriceListDesigner source={flyerSource} onClose={() => setTemplate(false)} onUseAsAd={useFlyer} /> : null}
+    {template ? (
+      <FormSheet open onClose={() => setTemplate(false)} title="Price list flyer" size="lg">
+        <PriceListDesigner source={flyerSource} onUseAsAd={useFlyer} />
+      </FormSheet>
+    ) : null}
     </>
   );
 }

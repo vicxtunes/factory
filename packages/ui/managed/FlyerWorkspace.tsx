@@ -2,26 +2,23 @@
 
 // Factory → Flyer templates: one place for the Aming team to make a flyer for
 // any managed business (packages/lib/managed). Pick the business, open a
-// template, design it, then download it or save it as an ad's photo. Every flyer
-// is built from and saved to that business, through the shared flyer templates
-// the business itself uses (packages/ui/ads/flyerTemplates).
+// template on its own customiser page, design it, then download it or save it
+// as an ad's photo. Every flyer is built from and saved to that business,
+// through the shared flyer templates the business itself uses
+// (packages/ui/ads/flyerTemplates).
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { businessFlyerAlbum, businessFlyerPhotos, businessPriceList, confirmFlyerUpload, startFlyerUpload } from "@repo/lib/managed/actions";
 import { FLYER_TEMPLATES } from "@repo/ui/ads/flyerTemplates";
 import type { FlyerSource } from "@repo/ui/ads/PriceListDesigner";
-import { Button } from "@repo/ui/Button";
 import { Field, Select } from "@repo/ui/Field";
-import { toast } from "@repo/ui/Toaster";
 
-export function FlyerWorkspace({ businesses }: { businesses: { tenantId: string; name: string }[] }) {
-  const router = useRouter();
-  const [tenantId, setTenantId] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+export function FlyerWorkspace({ businesses, initialTenant = "" }: { businesses: { tenantId: string; name: string }[]; initialTenant?: string }) {
+  const [tenantId, setTenantId] = useState(initialTenant);
 
-  // The flyer's data and uploads, scoped to the chosen business.
+  // The selected business's data, for each template's live preview card.
   const source = useMemo<FlyerSource>(
     () => ({
       priceList: () => businessPriceList(tenantId),
@@ -32,14 +29,6 @@ export function FlyerWorkspace({ businesses }: { businesses: { tenantId: string;
     }),
     [tenantId],
   );
-
-  function saveAsAd() {
-    setOpen(null);
-    toast.success("Flyer saved", { description: "It's in the business's Ad flyers album — start the ad from the business's page." });
-    router.push(`/dashboard/managed/${tenantId}`);
-  }
-
-  const active = FLYER_TEMPLATES.find((t) => t.id === open);
 
   return (
     <div className="space-y-6">
@@ -67,16 +56,16 @@ export function FlyerWorkspace({ businesses }: { businesses: { tenantId: string;
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {FLYER_TEMPLATES.map((t) => (
                 <li key={t.id} className="overflow-hidden rounded-2xl border border-border bg-surface shadow-theme-xs">
-                  <button type="button" onClick={() => setOpen(t.id)} className="block w-full" aria-label={`Open ${t.name}`}>
+                  <Link href={`/dashboard/flyer-templates/${tenantId}/${t.id}`} className="block" aria-label={`Open ${t.name}`}>
                     <t.Preview source={source} />
-                  </button>
-                  <div className="flex items-center justify-between gap-3 p-4">
-                    <div className="min-w-0">
-                      <p className="font-semibold">{t.name}</p>
-                      <p className="text-xs text-muted">{t.blurb}</p>
+                    <div className="flex items-center justify-between gap-3 p-4">
+                      <div className="min-w-0">
+                        <p className="font-semibold">{t.name}</p>
+                        <p className="text-xs text-muted">{t.blurb}</p>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-medium text-white">Open</span>
                     </div>
-                    <Button size="sm" onClick={() => setOpen(t.id)}>Open</Button>
-                  </div>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -85,8 +74,6 @@ export function FlyerWorkspace({ businesses }: { businesses: { tenantId: string;
           )}
         </>
       )}
-
-      {active && tenantId ? <active.Designer source={source} onClose={() => setOpen(null)} onUseAsAd={() => saveAsAd()} /> : null}
     </div>
   );
 }

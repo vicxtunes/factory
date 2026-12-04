@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/Button";
 import { Field, Select, TextArea } from "@repo/ui/Field";
-import { FormSheet } from "@repo/ui/FormSheet";
 import { Download, Megaphone } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 import { adFlyerAlbum, adPhotoChoices, priceList } from "@repo/lib/ads/actions";
@@ -114,7 +113,7 @@ function MiniFlyer({ spec, photo, logo, chosen, onPick }: { spec: Spec; photo: P
   );
 }
 
-export function PriceListDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS }: { onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void; source?: FlyerSource }) {
+export function PriceListDesigner({ onUseAsAd, source = OWN_BUSINESS }: { onUseAsAd?: (flyer: FlyerForAd) => void; source?: FlyerSource }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const nameChosen = useRef(false);
   const [data, setData] = useState<PriceListData | null>(null);
@@ -230,11 +229,11 @@ export function PriceListDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS }:
   }
 
   return (
-    <FormSheet open onClose={onClose} title="Price list flyer" size="lg">
+    <>
       {error ? <p className="text-sm text-error-600">{error}</p> : null}
       {data && !data.services.length ? <p className="text-sm text-muted">Add a service with packages and prices first; the flyer is made from them.</p> : null}
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
-        <div className="mx-auto w-full max-w-md">
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="mx-auto w-full max-w-lg lg:sticky lg:top-4 lg:self-start">
           {spec ? (
             <canvas ref={preview} className="aspect-[4/5] w-full rounded-xl shadow-theme-lg" />
           ) : (
@@ -329,6 +328,6 @@ export function PriceListDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS }:
           </div>
         </div>
       ) : null}
-    </FormSheet>
+    </>
   );
 }

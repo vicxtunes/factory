@@ -10,5 +10,5 @@ export const metadata = { title: "Ads templates · Social Media" };
 export default async function AdTemplatesPage() {
   const caller = await requireStudio("catalog");
   if (!(await adsShown(caller.studio.id))) notFound();
-  return <AdTemplates canUseAsAd={caller.access.owner} />;
+  return <AdTemplates />;
 }

@@ -17,7 +17,7 @@ export interface FlyerTemplateDef {
   name: string;
   blurb: string;
   Preview: FC<{ source?: FlyerSource }>;
-  Designer: FC<{ source?: FlyerSource; onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void }>;
+  Designer: FC<{ source?: FlyerSource; onUseAsAd?: (flyer: FlyerForAd) => void }>;
 }
 
 export const FLYER_TEMPLATES: FlyerTemplateDef[] = [

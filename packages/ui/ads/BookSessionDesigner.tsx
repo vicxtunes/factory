@@ -11,7 +11,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/Button";
 import { Field, TextArea, TextInput } from "@repo/ui/Field";
-import { FormSheet } from "@repo/ui/FormSheet";
 import { Close, Download, Megaphone, Plus } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 
@@ -73,7 +72,7 @@ export function BookSessionPreview({ source = OWN_BUSINESS }: { source?: FlyerSo
   );
 }
 
-export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS }: { onClose: () => void; onUseAsAd?: (flyer: FlyerForAd) => void; source?: FlyerSource }) {
+export function BookSessionDesigner({ onUseAsAd, source = OWN_BUSINESS }: { onUseAsAd?: (flyer: FlyerForAd) => void; source?: FlyerSource }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const [studioName, setStudioName] = useState("");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -190,10 +189,10 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
   }
 
   return (
-    <FormSheet open onClose={onClose} title="Book a session flyer" size="lg">
+    <>
       {error ? <p className="text-sm text-error-600">{error}</p> : null}
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
-        <div className="mx-auto w-full max-w-md">
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="mx-auto w-full max-w-lg lg:sticky lg:top-4 lg:self-start">
           {spec ? <canvas ref={preview} className="aspect-[4/5] w-full rounded-xl shadow-theme-lg" /> : <div className="aspect-[4/5] w-full animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />}
         </div>
         <div className="space-y-4">
@@ -309,6 +308,6 @@ export function BookSessionDesigner({ onClose, onUseAsAd, source = OWN_BUSINESS 
           </div>
         </div>
       </div>
-    </FormSheet>
+    </>
   );
 }
