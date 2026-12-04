@@ -161,20 +161,21 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
   // Text lives in the left column; the camera graphic fills the right.
   const colR = Math.round(W * 0.56);
 
-  // The camera, bottom-right — the supplied graphic, bleeding off the corner, on a
-  // soft accent glow (drawn before the foot text so the pill can sit over it).
+  // The camera lens, bottom-right — bleeding off the corner on a soft accent glow
+  // (drawn before the foot text so the pill can sit over it).
   if (camera) {
-    const dh = H * 0.72;
-    const dw = (camera.width / camera.height) * dh;
-    const cxImg = W - dw + dw * 0.28; // bleed ~28% off the right edge
-    const cyImg = H - dh + 60; // sit low, a little bleed past the foot
-    const gcx = cxImg + dw * 0.42;
-    const gcy = cyImg + dh * 0.3;
-    const gr = dw * 0.72;
+    const dw = W * 0.6;
+    const dh = (camera.height / camera.width) * dw;
+    const cxImg = W - dw + dw * 0.3; // bleed ~30% off the right edge
+    const cyImg = H - dh + dh * 0.06; // slight bleed past the foot
+    // Glow sits behind the lens (upper-right), so the barrel itself stays neutral.
+    const gcx = cxImg + dw * 0.58;
+    const gcy = cyImg + dh * 0.22;
+    const gr = dw * 0.62;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     const glow = ctx.createRadialGradient(gcx, gcy, 20, gcx, gcy, gr);
-    glow.addColorStop(0, hexA(accent, 0.3));
+    glow.addColorStop(0, hexA(accent, 0.22));
     glow.addColorStop(1, hexA(accent, 0));
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -250,9 +251,10 @@ export function draw(canvas: HTMLCanvasElement, width: number, spec: BookSession
     const cardTop = headBottom + 44;
     const cardBottom = pillBottom - 34;
     const cardW = colR - x0;
-    const pad = 36;
+    const pad = 30;
     const room = cardBottom - cardTop;
-    let rowH = 72;
+    // Compact rows (like the reference); shrink only if the space is tight.
+    let rowH = 60;
     while (rowH > 44 && services.length * rowH + pad * 2 > room) rowH -= 2;
     const cardH = services.length * rowH + pad * 2 - (rowH - 46);
     ctx.fillStyle = "rgba(10,10,12,0.6)";
