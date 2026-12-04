@@ -13,7 +13,7 @@ import {
   setAnnouncementActive,
   updateAnnouncement,
 } from "@repo/lib/announcements/actions";
-import type { Announcement, AuditActorType } from "@repo/lib/types";
+import type { Announcement, AnnouncementAudience } from "@repo/lib/types";
 
 type Result = { ok: boolean; error?: string };
 
@@ -21,15 +21,16 @@ const posterOf = (a: Announcement): Poster => ({ imageUrl: a.image_url, buttonLa
 
 // "system" is a valid AuditActorType (used for automated audit-log entries)
 // but no session ever resolves to it — never offered as a target here.
-const AUDIENCE_OPTIONS: AuditActorType[] = ["dashboard_user", "worker", "designer", "client"];
+const AUDIENCE_OPTIONS: AnnouncementAudience[] = ["dashboard_user", "worker", "designer", "client", "beta"];
 const AUDIENCE_LABELS: Record<string, string> = {
   dashboard_user: "Dashboard staff",
   worker: "Factory workers",
   designer: "Graphics designers",
   client: "Clients",
+  beta: "Beta businesses",
 };
 
-function audienceSummary(audience: AuditActorType[]): string {
+function audienceSummary(audience: AnnouncementAudience[]): string {
   if (audience.length === 0) return "Everyone";
   return audience.map((a) => AUDIENCE_LABELS[a] ?? a).join(", ");
 }
@@ -38,10 +39,10 @@ function AudiencePicker({
   value,
   onChange,
 }: {
-  value: AuditActorType[];
-  onChange: (next: AuditActorType[]) => void;
+  value: AnnouncementAudience[];
+  onChange: (next: AnnouncementAudience[]) => void;
 }) {
-  function toggle(type: AuditActorType) {
+  function toggle(type: AnnouncementAudience) {
     onChange(value.includes(type) ? value.filter((t) => t !== type) : [...value, type]);
   }
   return (
@@ -124,7 +125,7 @@ function OwnAnnouncement({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(announcement.title);
   const [body, setBody] = useState(announcement.body);
-  const [audience, setAudience] = useState<AuditActorType[]>(announcement.audience);
+  const [audience, setAudience] = useState<AnnouncementAudience[]>(announcement.audience);
   const [poster, setPoster] = useState<Poster>(posterOf(announcement));
 
   function save() {
@@ -270,7 +271,7 @@ export function AnnouncementsPanel({
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [audience, setAudience] = useState<AuditActorType[]>([]);
+  const [audience, setAudience] = useState<AnnouncementAudience[]>([]);
   const [poster, setPoster] = useState<Poster>(emptyPoster);
 
   const mine = announcements.filter((a) => a.created_by_id === currentUserId);
