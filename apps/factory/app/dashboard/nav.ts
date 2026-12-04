@@ -125,6 +125,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard/ads", label: "Ads", icon: "marketing", visible: boss },
       { href: "/dashboard/social", label: "Social media", icon: "announcements", visible: boss },
       { href: "/dashboard/managed", label: "Managed ads & leads", icon: "clients", visible: boss },
+      { href: "/dashboard/flyer-templates", label: "Flyer templates", icon: "showroom", visible: boss },
       { href: "/dashboard/music", label: "Music library", icon: "marketing", visible: boss },
     ],
   },
