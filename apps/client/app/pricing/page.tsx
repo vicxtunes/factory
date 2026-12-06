@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { getClientSession } from "@repo/lib/auth/session";
 import { PAGE_TEMPLATES } from "@repo/lib/pro/core";
 import { PricingPlans } from "@repo/ui/pro/PricingPlans";
 import { planPrices, proPage, usdRate } from "@repo/lib/pro/server";
@@ -19,7 +20,10 @@ const START = "/?signin=new";
  */
 export default async function PricingPage() {
   await connection();
-  const [page, prices, rate] = await Promise.all([proPage(), planPrices(), usdRate()]);
+  const [page, prices, rate, session] = await Promise.all([proPage(), planPrices(), usdRate(), getClientSession()]);
+  // A paid plan is picked inside the business; a signed-out visitor signs up first
+  // (otherwise /studio/pro bounces them back to the landing page).
+  const planHref = session ? "/studio/pro" : START;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -46,7 +50,7 @@ export default async function PricingPage() {
           {page.blurb ? <p className="mt-4 text-lg text-muted text-pretty">{page.blurb}</p> : null}
         </div>
 
-        <PricingPlans prices={prices} rate={rate} />
+        <PricingPlans prices={prices} rate={rate} planHref={planHref} />
 
         <section className="mt-16">
           <h2 className="text-center text-2xl font-semibold tracking-tight">The page looks</h2>

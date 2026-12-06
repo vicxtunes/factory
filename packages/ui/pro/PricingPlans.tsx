@@ -21,7 +21,7 @@ function money(ugx: number, currency: Currency, rate: number): string {
 }
 
 /** Free, Basic and Pro side by side, with a monthly/yearly toggle and a currency view (the public pricing page). */
-export function PricingPlans({ prices, rate }: { prices: PlanPrices; rate: number }) {
+export function PricingPlans({ prices, rate, planHref }: { prices: PlanPrices; rate: number; planHref: string }) {
   const [interval, setInterval] = useState<PlanInterval>("monthly");
   const [currency, setCurrency] = useState<Currency>("UGX");
 
@@ -72,7 +72,7 @@ export function PricingPlans({ prices, rate }: { prices: PlanPrices; rate: numbe
           rate={rate}
           note="Everything in Free, and:"
           lines={TIER_FEATURES.basic}
-          cta={{ label: "Get Basic", href: "/studio/pro" }}
+          cta={{ label: "Get Basic", href: planHref }}
         />
         <Plan
           name="Pro"
@@ -83,7 +83,7 @@ export function PricingPlans({ prices, rate }: { prices: PlanPrices; rate: numbe
           rate={rate}
           note="Everything in Basic, and:"
           lines={TIER_FEATURES.pro}
-          cta={{ label: "Get Pro", href: "/studio/pro" }}
+          cta={{ label: "Get Pro", href: planHref }}
           footnote="Every new business gets 14 days of Pro free. Pay from your Aming card, MTN or Airtel; renews by itself if you want, stop any time."
         />
       </div>
