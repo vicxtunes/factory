@@ -95,6 +95,22 @@ export async function startAd(input: NewAd & { pay?: "card" | "mobile" }): Promi
   });
 }
 
+/** A link ad to promote off Facebook (TikTok, a bio, a status): costs nothing, so any catalog manager may make one. */
+export async function createLinkAd(input: { serviceSlug: string | null; title: string; body: string; albumId: string; photoId: string }): Promise<Result<{ id: string; link: string }>> {
+  return runAction("ads", async () => {
+    const c = await business();
+    const made = await ads.createLinkAd(c.studio, { id: c.session.client_id, name: c.session.name }, {
+      serviceSlug: input.serviceSlug || null,
+      title: String(input.title ?? ""),
+      body: String(input.body ?? ""),
+      albumId: String(input.albumId ?? ""),
+      photoId: String(input.photoId ?? ""),
+    });
+    revalidatePath(PAGE);
+    return made;
+  });
+}
+
 export async function pauseAd(adId: string, paused: boolean): Promise<Result> {
   return runAction("ads", async () => {
     const c = await business();

@@ -8,7 +8,7 @@ import "server-only";
 // Gated with the rest of Social: adsShown() already needs Social + Messages.
 
 import { isLive, type StudioAd } from "@repo/lib/ads/core";
-import { adPhotos, adsOn, adsSettings, adsShown, flyerAlbum, listAds, pauseAd, priceListData, startAd, stopAd, type NewAd, type PriceListData } from "@repo/lib/ads/server";
+import { adPhotos, adsOn, adsSettings, adsShown, createLinkAd, flyerAlbum, listAds, pauseAd, priceListData, startAd, stopAd, type NewAd, type PriceListData } from "@repo/lib/ads/server";
 import { photos } from "@repo/lib/photos/server";
 import type { UploadTicket } from "@repo/lib/photos/core";
 import { alertTeam } from "@repo/lib/business-messages/alerts";
@@ -178,6 +178,12 @@ export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup>
 export async function managedStartAd(tenantId: unknown, input: NewAd, actor: { id: string; name: string }): Promise<{ id: string; awaitingPayment: boolean; total: number }> {
   const studio = await managed(tenantId);
   return startAd(studio, actor, { ...input, pay: "card" });
+}
+
+/** A link ad for the business, to promote off Facebook (TikTok, a bio): no money, nothing to Meta. */
+export async function managedCreateLinkAd(tenantId: unknown, input: { serviceSlug: string | null; title: string; body: string; albumId: string; photoId: string }, actor: { id: string; name: string }): Promise<{ id: string; link: string }> {
+  const studio = await managed(tenantId);
+  return createLinkAd(studio, actor, input);
 }
 
 // ── Ad templates for the business (the price-list flyer) ────────────────────
