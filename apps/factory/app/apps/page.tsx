@@ -7,8 +7,8 @@ export const metadata: Metadata = {
 
 // Download page for the Socia team app (the APK sits in public/socia.apk and is
 // shipped with the factory build). Standalone, team-facing.
-const VERSION = "1.0.0";
-const SIZE = "54 MB";
+const VERSION = "1.0.3";
+const SIZE = "57 MB";
 
 export default function AppsPage() {
   return (
