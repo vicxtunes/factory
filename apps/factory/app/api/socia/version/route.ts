@@ -4,10 +4,10 @@
 // Public download URL — hardcoded because behind nginx req.url's origin is the
 // internal upstream (localhost:PORT), not the public domain.
 const LATEST = {
-  version: "1.0.1",
-  build: 2,
+  version: "1.0.3",
+  build: 4,
   url: "https://factory.amingltd.com/socia.apk",
-  notes: "New app icon, media thumbnails, a post preview, and draft fixes.",
+  notes: "This is the last update you download by hand — from here, updates install themselves silently.",
 };
 
 export const GET = () =>
