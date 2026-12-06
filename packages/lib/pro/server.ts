@@ -182,6 +182,29 @@ export async function setPageTemplate(tenantId: string, template: PageTemplate):
   if (error) fail("change the page's look", error);
 }
 
+/** One plan charge in a business's history (its Usage & billing page). */
+export interface PlanPayment {
+  at: string;
+  plan: Tier;
+  interval: PlanInterval | null;
+  amount: number;
+  /** Charged by the auto-renew round, not a person. */
+  auto: boolean;
+}
+
+/** A business's recent plan charges, newest first. */
+export async function planPayments(tenantId: string, limit = 12): Promise<PlanPayment[]> {
+  const { data, error } = await db()
+    .from("pro_payments")
+    .select("amount, starts_at, auto, plan, plan_interval")
+    .eq("tenant_id", tenantId)
+    .order("starts_at", { ascending: false })
+    .limit(limit)
+    .returns<{ amount: number | string; starts_at: string; auto: boolean; plan: Tier | null; plan_interval: PlanInterval | null }[]>();
+  if (error) fail("read payments", error);
+  return (data ?? []).map((r) => ({ at: r.starts_at, plan: r.plan ?? "pro", interval: r.plan_interval, amount: Number(r.amount), auto: r.auto }));
+}
+
 /** How many businesses are on each paid tier now (the boss's Studios page). */
 export async function planCounts(): Promise<Record<Exclude<Tier, "free">, number>> {
   const { data, error } = await db().from("tenants").select("plan").not("owner_client_id", "is", null).gt("pro_until", new Date().toISOString()).returns<{ plan: Tier }[]>();

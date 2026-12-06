@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 // The pages a Free business keeps: its public page and catalog. Everything else
 // in the workspace is Studio Management (Basic+) or a Pro feature.
-const FREE_PAGES = new Set(["/studio", "/studio/profile", "/studio/offerings", "/studio/products", "/studio/showroom", "/studio/pro"]);
+const FREE_PAGES = new Set(["/studio", "/studio/profile", "/studio/offerings", "/studio/products", "/studio/showroom", "/studio/pro", "/studio/billing"]);
 const ALL_PAGES = STUDIO_NAV.flatMap((s) => s.items.map((i) => i.href));
 
 // Every My Studio page, in the studio's own workspace and color (apart from
