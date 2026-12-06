@@ -22,6 +22,7 @@ import { sendBookingReminders } from "@repo/lib/bookings/reminders";
 import { runSalesRound } from "@repo/lib/business-messages/sales";
 import { runManagedRound } from "@repo/lib/managed/server";
 import { runProRound } from "@repo/lib/pro/server";
+import { runSociaRound } from "@repo/lib/socia/server";
 import { runSocialRound } from "@repo/lib/social/server";
 import { applyStudioPayment } from "@repo/lib/studio-payments/server";
 import { closePastDays, reconcileAgentPayouts, reconcileWaitingHivepay, reconcileExpensePayouts, reconcileOwnerPayouts, reconcileBusinessPayouts, reconcileVendorPayouts, runAutopay, runStaffPay, runWeeklyAgentPay, sendDailyMoneyReport, sendExpenseReminder, sendMonthCheckReminder, sendLateMoneyNote, watchMoney } from "@repo/lib/wallet/webhooks";
@@ -74,6 +75,8 @@ if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_TEST_COPY !
   every(EVERY_MS, "pro: reminders and renewals", () => runProRound());
   // Social posts (packages/lib/social): how posts went, pausing them when Pro ends.
   every(5 * 60_000, "social posts", runSocialRound);
+  // Socia (packages/lib/socia): how team-managed posts went, and a daily follower snapshot.
+  every(5 * 60_000, "socia", runSociaRound);
   // Alexis selling in leads' chats: payment prompts followed to the receipt, and any answer missed (packages/lib/business-messages/sales.ts).
   every(60_000, "leads: Alexis's payments and missed answers", runSalesRound);
   // Businesses' ads: Meta's numbers, stopping ads that bring nobody, ending and settling their money (packages/lib/ads).
