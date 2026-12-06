@@ -53,3 +53,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Socia app build, shipped from the working tree by deploy.sh (see /apps page)
+apps/factory/public/socia.apk
