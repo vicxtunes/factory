@@ -9,12 +9,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AD_BUTTONS, adPrice, type AdButton, type AdInterest, type AdPlace } from "@repo/lib/ads/core";
-import { businessAdSetup, businessFlyerAlbum, businessFlyerPhotos, businessPriceList, confirmFlyerUpload, findAdInterests, findAdPlaces, startBusinessAd, startFlyerUpload } from "@repo/lib/managed/actions";
+import { businessAdSetup, businessFlyerAlbum, businessFlyerPhotos, businessPriceList, confirmFlyerUpload, createBusinessLinkAd, findAdInterests, findAdPlaces, startBusinessAd, startFlyerUpload } from "@repo/lib/managed/actions";
 import { PriceListDesigner, type FlyerForAd, type FlyerSource } from "@repo/ui/ads/PriceListDesigner";
-import { Button } from "@repo/ui/Button";
+import { Button, buttonClass } from "@repo/ui/Button";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { FormSheet } from "@repo/ui/FormSheet";
-import { Close, FileText } from "@repo/ui/social/editor/icons";
+import { Close, Copy, FileText, LinkOut } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 
 type Album = { albumId: string; title: string; photos: { id: string; thumbUrl: string }[] };
@@ -29,6 +29,124 @@ export function NewAdButton({ tenantId }: { tenantId: string }) {
       <Button size="sm" onClick={() => setOpen(true)}>New ad</Button>
       {open ? <NewAd tenantId={tenantId} onClose={() => setOpen(false)} /> : null}
     </>
+  );
+}
+
+export function NewLinkAdButton({ tenantId }: { tenantId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        <LinkOut className="size-4" /> Share link
+      </Button>
+      {open ? <NewLinkAd tenantId={tenantId} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function NewLinkAd({ tenantId, onClose }: { tenantId: string; onClose: () => void }) {
+  const router = useRouter();
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [service, setService] = useState("");
+  const [photo, setPhoto] = useState<{ albumId: string; id: string } | null>(null);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
+
+  useEffect(() => {
+    void businessAdSetup(tenantId).then((r) => (r.ok ? setSetup(r.data!) : setError(r.error)));
+  }, [tenantId]);
+
+  function submit() {
+    setError(null);
+    if (!photo || !title.trim() || !body.trim()) return setError("Pick a photo and write the headline and text.");
+    setPending(true);
+    void createBusinessLinkAd(tenantId, { serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id }).then((r) => {
+      setPending(false);
+      if (!r.ok) return setError(r.error);
+      setMade(r.data!.link);
+      router.refresh();
+    });
+  }
+
+  const copy = async () => {
+    if (!made) return;
+    try {
+      await navigator.clipboard.writeText(made);
+      toast.success("Link copied", { description: "Paste it in the business's TikTok, bio or status." });
+    } catch {
+      toast.error("Couldn't copy", { description: made });
+    }
+  };
+
+  if (made) {
+    return (
+      <FormSheet open onClose={onClose} title="The link is ready">
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Share it anywhere — TikTok, the business&apos;s bio, a status. Whoever taps it lands in a chat with the page and becomes a lead here.</p>
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+            <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
+            <Button size="sm" onClick={copy}><Copy className="size-4" /> Copy</Button>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <a href={made} target="_blank" rel="noreferrer" className={buttonClass("secondary")}><LinkOut className="size-4" /> Open</a>
+            <Button onClick={onClose}>Done</Button>
+          </div>
+        </div>
+      </FormSheet>
+    );
+  }
+
+  return (
+    <FormSheet open onClose={onClose} title="A link to promote anywhere" size="lg">
+      <div className="space-y-4">
+        <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+          A link the team shares — on TikTok, the business&apos;s bio or a status. Whoever taps it lands in a chat with the page and becomes a lead here. No budget, and nothing goes to Facebook.
+        </p>
+        <Field label="It leads to">
+          <Select value={service} onChange={(e) => setService(e.target.value)}>
+            <option value="">The business&apos;s page</option>
+            {(setup?.services ?? []).map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
+          </Select>
+        </Field>
+        <div>
+          <p className="mb-2 text-xs font-medium text-muted">Photo</p>
+          {!setup ? (
+            <div className="h-24 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
+          ) : !setup.albums.length ? (
+            <p className="text-sm text-muted">The business has no photos in a public album or service gallery yet.</p>
+          ) : (
+            <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
+              {setup.albums.map((a) => (
+                <div key={a.albumId}>
+                  <p className="mb-1 text-xs text-muted">{a.title}</p>
+                  <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-7">
+                    {a.photos.map((p) => (
+                      <button key={p.id} type="button" onClick={() => setPhoto({ albumId: a.albumId, id: p.id })} className={`aspect-square overflow-hidden rounded-lg ${photo?.id === p.id ? "ring-3 ring-brand-500 ring-offset-2 ring-offset-surface" : "hover:opacity-80"}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo */}
+                        <img src={p.thumbUrl} alt="" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <Field label="Headline" hint={`${title.length}/40 is best`}>
+          <TextInput value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Book your wedding shoot for December" />
+        </Field>
+        <Field label="Text">
+          <TextArea value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)} placeholder="Beautiful photos that last forever. Message us to check your date." />
+        </Field>
+        {error ? <p className="text-sm text-error-600">{error}</p> : null}
+        <div className="flex justify-end border-t border-border pt-3">
+          <Button loading={pending} disabled={!setup} onClick={submit}>Make the link</Button>
+        </div>
+      </div>
+    </FormSheet>
   );
 }
 

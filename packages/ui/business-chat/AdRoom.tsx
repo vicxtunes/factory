@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@repo/ui/Button";
 import { PhoneInput } from "@repo/ui/PhoneInput";
-import { Sparkle } from "@repo/ui/social/editor/icons";
+import { CheckCircle, Sparkle } from "@repo/ui/social/editor/icons";
 import { startLeadAt } from "@repo/lib/business-messages/actions";
 import type { PinnedAd } from "@repo/lib/ads/server";
 
@@ -58,10 +58,40 @@ export function AdRoom({ slug, studioName, logoUrl, ad, signedIn, askContact }: 
           <p className="text-sm text-muted">{ad.body}</p>
           {ad.service ? (
             <Link href={`/${slug}/s/${ad.service.slug}`} className="inline-block pt-1 text-sm font-medium text-brand-600 hover:underline">
-              See {ad.service.name} packages
+              See all {ad.service.name} packages
             </Link>
           ) : null}
         </div>
+
+        {/* The service's packages, to browse before asking (owner: better package navigation). Tapping one asks Alexis about it. */}
+        {ad.service && ad.service.packages.length ? (
+          <div className="border-t border-border px-4 py-3">
+            <p className="mb-2 text-xs font-semibold text-muted">Packages</p>
+            <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1" style={{ scrollbarWidth: "none" }}>
+              {ad.service.packages.map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setText(`Tell me about the ${p.name} package`)}
+                  className="flex w-44 shrink-0 snap-start flex-col rounded-xl border border-border bg-background p-3 text-left transition hover:border-brand-400"
+                >
+                  <span className="truncate text-sm font-semibold">{p.name}</span>
+                  <span className="mt-0.5 text-sm font-bold text-brand-600 tnum dark:text-brand-300">{p.price}</span>
+                  {p.inclusions.length ? (
+                    <ul className="mt-2 space-y-1">
+                      {p.inclusions.map((inc) => (
+                        <li key={inc} className="flex items-start gap-1.5 text-xs text-muted">
+                          <CheckCircle className="mt-0.5 size-3 shrink-0 text-brand-500" />
+                          <span className="line-clamp-1">{inc}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </article>
 
       {/* Alexis */}

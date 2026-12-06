@@ -11,6 +11,7 @@ import { isLive, type AdStatus } from "@repo/lib/ads/core";
 import { pauseBusinessAd, replyAsBusiness, setChatAssistant, stopBusinessAd } from "@repo/lib/managed/actions";
 import { Button } from "@repo/ui/Button";
 import { TextArea } from "@repo/ui/Field";
+import { Copy } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 
 function useAction() {
@@ -51,9 +52,30 @@ export function AssistantToggle({ tenantId, chatId, paused }: { tenantId: string
   );
 }
 
-export function AdControls({ tenantId, adId, status }: { tenantId: string; adId: string; status: AdStatus }) {
+export function AdControls({ tenantId, adId, status, kind, link }: { tenantId: string; adId: string; status: AdStatus; kind?: "meta" | "link"; link?: string }) {
   const { pending, run } = useAction();
   if (!isLive(status)) return null;
+  if (kind === "link") {
+    const copy = async () => {
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast.success("Link copied", { description: "Paste it in the business's TikTok, bio or status." });
+      } catch {
+        toast.error("Couldn't copy", { description: link });
+      }
+    };
+    return (
+      <span className="flex gap-2">
+        <Button variant="secondary" size="sm" onClick={copy}>
+          <Copy className="size-3.5" /> Copy link
+        </Button>
+        <Button variant="danger" size="sm" loading={pending} onClick={() => confirm("Stop this link? It will leave the live list.") && run(() => stopBusinessAd(tenantId, adId))}>
+          Stop
+        </Button>
+      </span>
+    );
+  }
   return (
     <span className="flex gap-2">
       {status === "paused" ? (

@@ -15,7 +15,7 @@ import { uploadConfirmSchema, uploadStartSchema, type UploadTicket } from "@repo
 import { requireStudio } from "@repo/lib/studios/server";
 
 import { ManagedError } from "./core";
-import { managedAdSetup, managedConfirmUpload, managedFlyerAlbum, managedFlyerPhotos, managedPauseAd, managedPriceList, managedReply, managedSetAssistant, managedStartAd, managedStartUpload, managedStopAd, setManaged, type ManagedAdSetup } from "./server";
+import { managedAdSetup, managedConfirmUpload, managedCreateLinkAd, managedFlyerAlbum, managedFlyerPhotos, managedPauseAd, managedPriceList, managedReply, managedSetAssistant, managedStartAd, managedStartUpload, managedStopAd, setManaged, type ManagedAdSetup } from "./server";
 
 const MANAGED = (tenantId: string) => `/dashboard/managed/${tenantId}`;
 
@@ -94,6 +94,22 @@ export async function startBusinessAd(tenantId: unknown, input: NewAd): Promise<
     const started = await managedStartAd(tenantId, input, { id: session.userId, name: session.fullName ?? "Aming" });
     revalidatePath(MANAGED(String(tenantId)));
     return started;
+  });
+}
+
+/** A link ad for the business, shared off Facebook (TikTok, a bio, a status). */
+export async function createBusinessLinkAd(tenantId: unknown, input: { serviceSlug: string | null; title: string; body: string; albumId: string; photoId: string }): Promise<Result<{ id: string; link: string }>> {
+  return runAction("managed", async () => {
+    const session = await requireBoss();
+    const made = await managedCreateLinkAd(tenantId, {
+      serviceSlug: input.serviceSlug || null,
+      title: String(input.title ?? ""),
+      body: String(input.body ?? ""),
+      albumId: String(input.albumId ?? ""),
+      photoId: String(input.photoId ?? ""),
+    }, { id: session.userId, name: session.fullName ?? "Aming" });
+    revalidatePath(MANAGED(String(tenantId)));
+    return made;
   });
 }
 

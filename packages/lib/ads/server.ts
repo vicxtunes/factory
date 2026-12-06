@@ -437,6 +437,55 @@ export async function startAd(studio: Studio, actor: { id: string; name: string 
   return { id: row.id, awaitingPayment: false, total: price.total };
 }
 
+/**
+ * A link ad: a shareable lead room the business promotes off Facebook (TikTok, a
+ * bio link, a WhatsApp status). No targeting, budget or money, and nothing goes
+ * to Meta — just a pinned title / photo / service at /<slug>/ad/<id> whose first
+ * message makes the visitor a lead, like a Meta ad's. Works whether or not
+ * Aming's ad account is connected. Settled on creation so the ads cron skips it.
+ */
+export async function createLinkAd(studio: Studio, actor: { id: string; name: string }, input: { serviceSlug: string | null; title: string; body: string; albumId: string; photoId: string }): Promise<{ id: string; link: string }> {
+  if (!(await adsShown(studio.id))) throw new AdsError("Ads aren't open for your business yet.");
+  const title = input.title.trim().slice(0, 120);
+  const body = input.body.trim().slice(0, 1000);
+  if (!title || !body) throw new AdsError("Write the headline and text.");
+  const scope = studioScope(studio);
+  const photo = (await photos.photos(scope, input.albumId)).find((p) => p.id === input.photoId);
+  if (!photo) throw new AdsError("Pick one of your photos.");
+  if (input.serviceSlug && !(await offerings.publicService(scope, input.serviceSlug, "service"))) throw new AdsError("That service isn't on your page any more.");
+  const slug = await portal.currentSlug(studio.id);
+  if (!slug) throw new AdsError("Your business has no page address yet.");
+  const now = new Date().toISOString();
+  const { data: row, error } = await db()
+    .from("studio_ads")
+    .insert({
+      tenant_id: studio.id,
+      kind: "link",
+      service_slug: input.serviceSlug,
+      title,
+      body,
+      album_id: input.albumId,
+      photo_id: input.photoId,
+      button: "CHAT_WITH_US",
+      daily_budget: 0,
+      days: 1,
+      budget: 0,
+      fee: 0,
+      charged: 0,
+      starts_at: now,
+      ends_at: now,
+      status: "running",
+      settled_at: now,
+      refunded: 0,
+      created_by: actor.id,
+      created_by_name: actor.name,
+    })
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !row) throw new Error(`ads: couldn't save link ad: ${error?.message}`);
+  return { id: row.id, link: adLink(slug, row.id) };
+}
+
 /** An ad waiting for its mobile money, for the payment (packages/lib/wallet: startAdPayment). */
 export async function adAwaitingPayment(tenantId: string, adId: string): Promise<{ id: string; title: string; total: number } | null> {
   const { data } = await db().from("studio_ads").select("id, title, charged").eq("id", adId).eq("tenant_id", tenantId).eq("status", "awaiting_payment").maybeSingle<{ id: string; title: string; charged: number }>();
@@ -506,13 +555,13 @@ async function chargeAndLaunch(adId: string, actor: { id: string; name: string }
   }
 }
 
-/** What an ad's chat room pins (and Alexis sells from): the ad as people saw it, and its service's starting price. */
+/** What an ad's chat room pins (and Alexis sells from): the ad as people saw it, its service's starting price, and its packages to browse. */
 export interface PinnedAd {
   id: string;
   title: string;
   body: string;
   photoUrl: string | null;
-  service: { slug: string; name: string; from: string | null } | null;
+  service: { slug: string; name: string; from: string | null; packages: { name: string; price: string; inclusions: string[] }[] } | null;
 }
 
 export async function pinnedAd(studio: Studio, adId: string): Promise<PinnedAd | null> {
@@ -524,13 +573,21 @@ export async function pinnedAd(studio: Studio, adId: string): Promise<PinnedAd |
     ad.album_id ? photos.photos(scope, ad.album_id).then((list) => list.find((p) => p.id === ad.photo_id) ?? null) : null,
     ad.service_slug ? offerings.publicService(scope, ad.service_slug, "service") : null,
   ]);
-  const prices = (service?.packages ?? []).filter((p) => !p.archivedAt && p.price > 0).map((p) => p.price);
+  const live = (service?.packages ?? []).filter((p) => !p.archivedAt && p.price > 0).sort((a, b) => a.position - b.position);
+  const prices = live.map((p) => p.price);
   return {
     id: ad.id,
     title: ad.title,
     body: ad.body,
     photoUrl: photo?.largeUrl ?? null,
-    service: service ? { slug: service.slug, name: service.name, from: prices.length ? formatAmount(scope, Math.min(...prices)) : null } : null,
+    service: service
+      ? {
+          slug: service.slug,
+          name: service.name,
+          from: prices.length ? formatAmount(scope, Math.min(...prices)) : null,
+          packages: live.map((p) => ({ name: p.name, price: formatAmount(scope, p.price), inclusions: p.inclusions.filter((x) => x.trim()).slice(0, 4) })),
+        }
+      : null,
   };
 }
 
@@ -544,6 +601,7 @@ export async function pinnedAdOfChat(studio: Studio, chatId: string): Promise<Pi
 type AdRow = {
   id: string;
   tenant_id: string;
+  kind: "meta" | "link";
   service_slug: string | null;
   title: string;
   body: string;
@@ -595,6 +653,7 @@ export async function listAds(studio: Studio): Promise<StudioAd[]> {
   const slug = (await portal.currentSlug(studio.id)) ?? "";
   return data.map((a) => ({
     id: a.id,
+    kind: a.kind,
     title: a.title,
     body: a.body,
     serviceSlug: a.service_slug,
