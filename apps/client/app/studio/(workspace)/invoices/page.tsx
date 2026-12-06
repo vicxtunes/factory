@@ -7,6 +7,8 @@ import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { invoices } from "@repo/lib/billing/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import { formatAmount } from "@repo/lib/tenancy/format";
 import type { TenantScope } from "@repo/lib/tenancy/types";
@@ -17,6 +19,8 @@ type Invoices = ReturnType<typeof invoices.list>;
 
 export default async function StudioInvoicesPage() {
   const { scope, access } = await requireStudio("money");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   // Read once, for the total and the list.
   const list = invoices.list(scope);
 

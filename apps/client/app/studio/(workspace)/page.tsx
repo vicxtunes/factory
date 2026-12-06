@@ -25,6 +25,8 @@ import { productRequests } from "@repo/lib/product-requests/server";
 import { projects } from "@repo/lib/projects/server";
 import { tasks } from "@repo/lib/tasks/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../_workspace/gate";
 import { canUse, type StudioAccess } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 
@@ -38,6 +40,8 @@ export const metadata = { title: "My Business" };
 // the parts they were given, and the tasks given to them.
 export default async function StudioDashboardPage() {
   const { scope, studio, access, session } = await requireStudio("anyone");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const today = localDate(new Date(), scope.timeZone);
   const can = (area: Parameters<typeof canUse>[1]) => canUse(access, area);
 

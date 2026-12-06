@@ -4,6 +4,8 @@ import { TeamRoles } from "@repo/ui/team/TeamRoles";
 import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { tasks } from "@repo/lib/tasks/server";
 import { team } from "@repo/lib/team/server";
 import type { TenantScope } from "@repo/lib/tenancy/types";
@@ -12,6 +14,8 @@ export const metadata = { title: "Team · My Business" };
 
 export default async function StudioTeamPage() {
   const { scope } = await requireStudio();
+  const wall = await tierGate(scope.tenantId, "pro");
+  if (wall) return wall;
   return (
     <>
       <p className="text-sm text-muted">The people you give work to. Assign them tasks on your projects. To let someone sign in and work with you, open them and give them a role, then change parts for them alone if you need to. Each part is none, view (they see it) or manage (they can change it).</p>

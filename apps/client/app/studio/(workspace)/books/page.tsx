@@ -9,6 +9,8 @@ import { bookAccounts, bookChanges, bookEntries, bookLines, employees, heldBySys
 import { canUse } from "@repo/lib/team/core";
 import { requireStudio, type CallerStudio } from "@repo/lib/studios/server";
 
+import { tierGate } from "../../_workspace/gate";
+
 export const metadata = { title: "Books · My Business" };
 
 type Params = Record<string, string | string[] | undefined>;
@@ -18,6 +20,8 @@ type Params = Record<string, string | string[] | undefined>;
 // balances, profit and notes follow. No closing, no accounting words.
 export default async function BooksPage({ searchParams }: { searchParams: Promise<Params> }) {
   const caller = await requireStudio("money");
+  const wall = await tierGate(caller.scope.tenantId, "basic");
+  if (wall) return wall;
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">Record money in and money out. Payments on your invoices, System payments and your Aming card come in by themselves.</p>

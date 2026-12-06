@@ -17,6 +17,8 @@ import { FileService } from "@repo/lib/files/service";
 import { photos } from "@repo/lib/photos/server";
 import { portal, studioUrl } from "@repo/lib/studio-portal/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { taskIdSchema } from "@repo/lib/tasks/core";
 import { tasks } from "@repo/lib/tasks/server";
 import { canUse } from "@repo/lib/team/core";
@@ -36,6 +38,8 @@ const VIA = { as: "studio" } as const;
 // photos and preview video.
 export default async function StudioFilesPage({ searchParams }: { searchParams: Promise<{ folder?: string; task?: string }> }) {
   const { scope, studio, access: member } = await requireStudio("anyone");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const { folder, task: taskParam } = await searchParams;
   const { access } = await filesCaller(VIA);
   const business = access.kind === "full" && canUse(member, "catalog");

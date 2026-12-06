@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { DataTable } from "@repo/ui/DataTable";
 import { SectionLabel } from "@repo/ui/SectionLabel";
 import { AdControls, AssistantToggle, ReplyBox } from "@repo/ui/managed/ConsoleBits";
-import { NewAdButton } from "@repo/ui/managed/NewAdForm";
+import { NewAdButton, NewLinkAdButton } from "@repo/ui/managed/NewAdForm";
 import { AD_STATUS_LABEL } from "@repo/lib/ads/core";
 import { requireDashboard } from "@repo/lib/auth/session";
 import { LEAD_STATUSES, type LeadStatus } from "@repo/lib/business-messages/core";
@@ -81,7 +81,10 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
       <section>
         <div className="mb-2 flex items-center justify-between gap-3">
           <SectionLabel>Ads</SectionLabel>
-          <NewAdButton tenantId={tenantId} />
+          <div className="flex gap-2">
+            <NewLinkAdButton tenantId={tenantId} />
+            <NewAdButton tenantId={tenantId} />
+          </div>
         </div>
         <DataTable
           rows={ads}
@@ -90,10 +93,10 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
           columns={[
             { key: "title", header: "Ad", render: (r) => <span className="max-w-56 truncate font-medium">{r.title}</span> },
             { key: "status", header: "Status", render: (r) => AD_STATUS_LABEL[r.status] },
-            { key: "spend", header: "Spent", align: "right", render: (r) => `${ugx(r.spend)} / ${ugx(r.budget)}` },
+            { key: "spend", header: "Spent", align: "right", render: (r) => (r.kind === "link" ? <span className="text-muted">Link</span> : `${ugx(r.spend)} / ${ugx(r.budget)}`) },
             { key: "leads", header: "Wrote", align: "right", render: (r) => r.leads },
             { key: "booked", header: "Booked", align: "right", render: (r) => r.booked },
-            { key: "controls", header: "", render: (r) => <AdControls tenantId={tenantId} adId={r.id} status={r.status} /> },
+            { key: "controls", header: "", render: (r) => <AdControls tenantId={tenantId} adId={r.id} status={r.status} kind={r.kind} link={r.link} /> },
           ]}
         />
       </section>

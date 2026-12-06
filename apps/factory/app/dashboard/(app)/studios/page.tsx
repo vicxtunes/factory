@@ -2,8 +2,8 @@ import Link from "next/link";
 
 import { SpacePacksForm } from "@repo/ui/photos/SpacePacksForm";
 import { DomainRequests } from "@repo/ui/pro/DomainRequests";
+import { PlanPricesForm } from "@repo/ui/pro/PlanPricesForm";
 import { ProPageForm } from "@repo/ui/pro/ProPageForm";
-import { ProPriceForm } from "@repo/ui/pro/ProPriceForm";
 import { StudioStatusBadge } from "@repo/ui/studio-access/StatusBadge";
 import { StudiosAnalysis } from "@repo/ui/studios/StudiosAnalysis";
 import { StudiosTable } from "@repo/ui/studios/StudiosTable";
@@ -13,7 +13,7 @@ import { ChartsSkeleton, RowsSkeleton, StatTilesSkeleton } from "@repo/ui/skelet
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { photos } from "@repo/lib/photos/server";
 import { clientUrl } from "@repo/lib/client-portal/paths";
-import { domainRequests, proCounts, proPage, proPrice } from "@repo/lib/pro/server";
+import { domainRequests, planCounts, planPrices, proPage } from "@repo/lib/pro/server";
 import { studioAccess } from "@repo/lib/studio-access/server";
 import { readStudioActivity, requireStudiosOversight, studios } from "@repo/lib/studios/server";
 import { resolveTenantScope } from "@repo/lib/tenancy/server/resolve";
@@ -102,10 +102,10 @@ async function Waiting() {
 }
 
 async function Pro() {
-  const [price, counts, page, domains] = await Promise.all([proPrice(), proCounts(), proPage(), domainRequests()]);
+  const [prices, counts, page, domains] = await Promise.all([planPrices(), planCounts(), proPage(), domainRequests()]);
   return (
     <div className="space-y-4">
-      <ProPriceForm price={price} counts={counts} />
+      <PlanPricesForm prices={prices} counts={counts} />
       <ProPageForm page={page} pageUrl={clientUrl("/pricing")} />
       <div>
         <SectionLabel>Own domains</SectionLabel>

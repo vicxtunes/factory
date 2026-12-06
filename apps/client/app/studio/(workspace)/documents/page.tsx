@@ -8,6 +8,8 @@ import { localDate } from "@repo/lib/accounting/core/period";
 import type { Invoice } from "@repo/lib/billing/core";
 import { documentIssuer } from "@repo/lib/billing/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 
 export const metadata = { title: "Document settings · My Business" };
@@ -17,6 +19,8 @@ export const metadata = { title: "Document settings · My Business" };
 // a signature. A sample invoice shows them as the client will see them.
 export default async function DocumentSettingsPage() {
   const { scope, studio } = await requireStudio();
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   return (
     <>
       <div>

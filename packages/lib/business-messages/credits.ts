@@ -9,8 +9,8 @@ import "server-only";
 // Table: supabase/migrations/20270131100000_lead_sales.sql.
 
 import { panelSettings } from "@repo/lib/assistant/panel/server";
-import { isPro } from "@repo/lib/pro/core";
-import { proStatus } from "@repo/lib/pro/server";
+import { atLeast } from "@repo/lib/pro/core";
+import { tierOf } from "@repo/lib/pro/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 
 import { BizChatError } from "./server";
@@ -32,7 +32,8 @@ async function grantMonth(tenantId: string, now: Date): Promise<void> {
   const month = kampalaMonth(now);
   const { count } = await db().from("ai_credit_ledger").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("kind", "monthly").eq("month", month);
   if (count) return;
-  if (!isPro(await proStatus(tenantId))) return;
+  // Both the Basic "Ask us" bot and Pro's Alexis draw on these credits.
+  if (!atLeast(await tierOf(tenantId), "basic")) return;
   const { monthly } = await creditSettings();
   if (monthly <= 0) return;
   // The unique index keeps it once a month if two ask at the same moment.

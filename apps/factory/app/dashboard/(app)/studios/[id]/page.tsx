@@ -25,6 +25,8 @@ import { invoices, quotations, studioAccounts } from "@repo/lib/billing/server";
 import { bookings } from "@repo/lib/bookings/server";
 import { projects } from "@repo/lib/projects/server";
 import { photos } from "@repo/lib/photos/server";
+import { TIER_SPACE_GB } from "@repo/lib/pro/core";
+import { tierOf } from "@repo/lib/pro/server";
 import { studioOrders } from "@repo/lib/studio-orders/server";
 import { studioAccess } from "@repo/lib/studio-access/server";
 import { portal, studioUrl } from "@repo/lib/studio-portal/server";
@@ -192,11 +194,19 @@ async function About({ studio, scope }: Of & { studio: StudioListing }) {
 }
 
 async function Storage({ studio, scope }: Of & { studio: StudioListing }) {
-  const usage = await photos.usage(scope);
+  const [usage, tier] = await Promise.all([photos.usage(scope), tierOf(studio.id)]);
+  // tenant_space_bytes (usage.quotaBytes) is the tier's included space plus any extra the boss granted
+  // on top of the Free 2 GB; QuotaForm edits that base (storage_quota_bytes), so show the base here.
+  const includedGb = TIER_SPACE_GB[tier];
+  const totalGb = Math.round(usage.quotaBytes / 1024 ** 3);
+  const baseGb = Math.max(TIER_SPACE_GB.free, totalGb - (includedGb - TIER_SPACE_GB.free));
   return (
     <>
       <UsageBar usage={usage} />
-      {sessionCan(await getDashboardSession(), "studios", "manage") ? <QuotaForm studioId={studio.id} quotaGb={Math.round(usage.quotaBytes / 1024 ** 3)} /> : null}
+      <p className="text-xs text-muted">
+        {tier === "free" ? "Free" : tier === "basic" ? "Basic" : "Pro"} includes {includedGb} GB. The allowance below is the base (its tier bonus comes on top while the plan lasts).
+      </p>
+      {sessionCan(await getDashboardSession(), "studios", "manage") ? <QuotaForm studioId={studio.id} quotaGb={baseGb} /> : null}
     </>
   );
 }

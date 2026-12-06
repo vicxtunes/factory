@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, buttonClass } from "@repo/ui/Button";
 import { FormSheet } from "@repo/ui/FormSheet";
 import { ProgressBar } from "@repo/ui/ProgressBar";
-import { Beaker, Calendar, FileText, Sparkle, Close, Chat, CheckCircle, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
+import { Beaker, Calendar, FileText, Sparkle, Close, Chat, CheckCircle, Copy, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
 import { StatCard } from "@repo/ui/StatCard";
 import { StatusGlowBadge } from "@repo/ui/StatusGlowBadge";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
@@ -18,7 +18,7 @@ import Link from "next/link";
 import { FLYER_KEY } from "./AdTemplates";
 import type { FlyerForAd } from "./PriceListDesigner";
 import { payAdWithMobileMoney } from "@repo/lib/wallet/actions";
-import { adPhotoChoices, adServices, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
+import { adPhotoChoices, adServices, createLinkAd, findInterests, findPlaces, myAds, pauseAd, startAd, stopAd, writeAdText } from "@repo/lib/ads/actions";
 import { AD_BUTTONS, AD_STATUS_LABEL, adPrice, isLive, type AdButton, type AdInterest, type AdPlace, type AdStatus, type StudioAd } from "@repo/lib/ads/core";
 import type { ProductionStatus } from "@repo/lib/types";
 
@@ -48,6 +48,7 @@ export function StudioAds({ initial }: { initial: Info }) {
   const [info, setInfo] = useState<Info | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [flyer, setFlyer] = useState<FlyerForAd | null>(null);
 
   // A flyer from Ads templates → Use as ad: New ad opens with it chosen.
@@ -88,6 +89,10 @@ export function StudioAds({ initial }: { initial: Info }) {
             <FileText className="size-4" />
             Templates
           </Link>
+          <Button variant="secondary" onClick={() => setLinking(true)}>
+            <LinkOut className="size-4" />
+            Share link
+          </Button>
           {info?.canStart ? (
             <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" />
@@ -155,6 +160,8 @@ export function StudioAds({ initial }: { initial: Info }) {
           }}
         />
       ) : null}
+
+      {linking ? <LinkAd onClose={() => setLinking(false)} onMade={() => void load()} /> : null}
     </div>
   );
 }
@@ -176,12 +183,26 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
     if (toast.result(res, done, description ? { description } : undefined)) onChanged();
   };
   const live = isLive(ad.status);
-  const figures: [string, number, (p: { className?: string }) => React.ReactNode][] = [
-    ["Reached", ad.reach, Eye],
-    ["Taps", ad.clicks, Pointer],
-    ["Wrote", ad.leads, Chat],
-    ["Booked", ad.booked, CheckCircle],
-  ];
+  const linkAd = ad.kind === "link";
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(ad.link);
+      toast.success("Link copied", { description: "Paste it in your TikTok, bio or status." });
+    } catch {
+      toast.error("Couldn't copy", { description: ad.link });
+    }
+  };
+  const figures: [string, number, (p: { className?: string }) => React.ReactNode][] = linkAd
+    ? [
+        ["Wrote", ad.leads, Chat],
+        ["Booked", ad.booked, CheckCircle],
+      ]
+    : [
+        ["Reached", ad.reach, Eye],
+        ["Taps", ad.clicks, Pointer],
+        ["Wrote", ad.leads, Chat],
+        ["Booked", ad.booked, CheckCircle],
+      ];
   return (
     <li className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-theme-xs">
       <div className="relative aspect-[16/9] bg-gray-100 dark:bg-white/5">
@@ -189,7 +210,11 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
           // eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo
           <img src={ad.photoUrl} alt="" className="size-full object-cover" />
         ) : null}
-        {ad.practice ? <span className="absolute top-3 right-3 rounded-md bg-gray-900/75 px-2 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">Practice</span> : null}
+        {linkAd ? (
+          <span className="absolute top-3 right-3 rounded-md bg-brand-600/85 px-2 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">Link</span>
+        ) : ad.practice ? (
+          <span className="absolute top-3 right-3 rounded-md bg-gray-900/75 px-2 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">Practice</span>
+        ) : null}
       </div>
       <div className="flex flex-1 flex-col gap-4 p-4">
         <div className="space-y-1.5">
@@ -199,21 +224,30 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
               <StatusGlowBadge status={BADGE[ad.status].status} isDelayed={BADGE[ad.status].late} label={AD_STATUS_LABEL[ad.status]} />
             </span>
           </div>
-          <p className="flex items-center gap-1.5 text-xs text-muted">
-            <Calendar className="size-3.5" />
-            {day(ad.startsAt)} – {day(ad.endsAt)}
-            <span aria-hidden>·</span>
-            <span className="truncate">{ad.places.map((p) => p.name.split(",")[0]).join(", ")}</span>
-          </p>
+          {linkAd ? (
+            <p className="flex items-center gap-1.5 text-xs text-muted">
+              <LinkOut className="size-3.5" />
+              <span className="truncate">Share it on TikTok, your bio or a status</span>
+            </p>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-muted">
+              <Calendar className="size-3.5" />
+              {day(ad.startsAt)} – {day(ad.endsAt)}
+              <span aria-hidden>·</span>
+              <span className="truncate">{ad.places.map((p) => p.name.split(",")[0]).join(", ")}</span>
+            </p>
+          )}
         </div>
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-xs">
-            <span className="font-semibold tnum">{ugx(ad.spend)}</span>
-            <span className="text-muted tnum">of {ugx(ad.budget)}</span>
+        {linkAd ? null : (
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs">
+              <span className="font-semibold tnum">{ugx(ad.spend)}</span>
+              <span className="text-muted tnum">of {ugx(ad.budget)}</span>
+            </div>
+            <ProgressBar value={ad.spend} max={ad.budget} label="Budget spent" />
           </div>
-          <ProgressBar value={ad.spend} max={ad.budget} label="Budget spent" />
-        </div>
-        <dl className="grid grid-cols-4 divide-x divide-border rounded-xl border border-border">
+        )}
+        <dl className={`grid ${linkAd ? "grid-cols-2" : "grid-cols-4"} divide-x divide-border rounded-xl border border-border`}>
           {figures.map(([label, n, Icon]) => (
             <div key={label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
               <Icon className="size-4 text-gray-400" />
@@ -226,13 +260,24 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
         {ad.refunded ? <p className="text-xs font-medium text-success-700 dark:text-success-500">{ugx(ad.refunded)} returned to your Aming card</p> : null}
         {live ? (
           <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
-            {ad.practice ? (
+            {linkAd ? (
+              <>
+                <Button variant="secondary" size="sm" onClick={copyLink}>
+                  <Copy className="size-3.5" />
+                  Copy link
+                </Button>
+                <a href={ad.link} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
+                  <LinkOut className="size-4" />
+                  Open
+                </a>
+              </>
+            ) : ad.practice ? (
               <a href={ad.link} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
                 <LinkOut className="size-4" />
                 Open link
               </a>
             ) : null}
-            {ad.status === "paused" ? (
+            {linkAd ? null : ad.status === "paused" ? (
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => pauseAd(ad.id, false), "Ad running again")}>
                 <Play className="size-3.5" />
                 Resume
@@ -243,7 +288,7 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
                 Pause
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" className="ml-auto text-error-600 hover:text-error-700" disabled={busy} onClick={() => act(() => stopAd(ad.id), "Ad stopped", ad.practice ? undefined : "What isn't spent comes back to your Aming card in a few hours.")}>
+            <Button variant="ghost" size="sm" className="ml-auto text-error-600 hover:text-error-700" disabled={busy} onClick={() => act(() => stopAd(ad.id), linkAd ? "Link stopped" : "Ad stopped", ad.practice || linkAd ? undefined : "What isn't spent comes back to your Aming card in a few hours.")}>
               <Stop className="size-3.5" />
               Stop
             </Button>
@@ -251,6 +296,143 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
         ) : null}
       </div>
     </li>
+  );
+}
+
+// ── Share link (promote anywhere: TikTok, a bio, a status) ──────────────────
+
+function LinkAd({ onClose, onMade }: { onClose: () => void; onMade: () => void }) {
+  const [albums, setAlbums] = useState<Album[] | null>(null);
+  const [services, setServices] = useState<{ slug: string; name: string }[]>([]);
+  const [service, setService] = useState("");
+  const [photo, setPhoto] = useState<{ albumId: string; id: string } | null>(null);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
+
+  useEffect(() => {
+    void adPhotoChoices().then((r) => setAlbums(r.ok ? r.data! : []));
+    void adServices().then((r) => (r.ok ? setServices(r.data!) : null));
+  }, []);
+
+  async function askAlexis() {
+    setWriting(true);
+    const res = await writeAdText([title, body].filter((x) => x.trim()).join("\n"), services.find((x) => x.slug === service)?.name ?? "");
+    setWriting(false);
+    if (!res.ok) return toast.error(res.error);
+    setTitle(res.data!.title);
+    setBody(res.data!.body);
+    toast.success("Alexis wrote it", { description: "Change anything you like, or ask again for another." });
+  }
+
+  function submit() {
+    setError(null);
+    if (!photo || !title.trim() || !body.trim()) return setError("Pick a photo and write the headline and text.");
+    setPending(true);
+    void createLinkAd({ serviceSlug: service || null, title, body, albumId: photo.albumId, photoId: photo.id }).then((res) => {
+      setPending(false);
+      if (!res.ok) return setError(res.error);
+      setMade(res.data!.link);
+      onMade();
+    });
+  }
+
+  const copy = async () => {
+    if (!made) return;
+    try {
+      await navigator.clipboard.writeText(made);
+      toast.success("Link copied", { description: "Paste it in your TikTok, bio or status." });
+    } catch {
+      toast.error("Couldn't copy", { description: made });
+    }
+  };
+
+  // Made: show the link to copy and share.
+  if (made) {
+    return (
+      <FormSheet open onClose={onClose} title="Your link is ready">
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Share this anywhere — TikTok, your bio, a status. Whoever taps it lands in a chat with your page and becomes a lead here.</p>
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+            <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
+            <Button size="sm" onClick={copy}>
+              <Copy className="size-4" /> Copy
+            </Button>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <a href={made} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
+              <LinkOut className="size-4" /> Open
+            </a>
+            <Button onClick={onClose}>Done</Button>
+          </div>
+        </div>
+      </FormSheet>
+    );
+  }
+
+  return (
+    <FormSheet open onClose={onClose} title="A link to promote anywhere" size="lg">
+      <div className="space-y-4">
+        <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+          A link you share yourself — on TikTok, your bio or a status. Whoever taps it lands in a chat with your page and becomes a lead here. No budget, and nothing goes to Facebook.
+        </p>
+        <Field label="It leads to">
+          <Select value={service} onChange={(e) => setService(e.target.value)}>
+            <option value="">My page</option>
+            {services.map((s) => (
+              <option key={s.slug} value={s.slug}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div>
+          <p className="mb-2 text-xs font-medium text-muted">Photo</p>
+          {!albums ? (
+            <div className="h-28 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
+          ) : !albums.length ? (
+            <p className="text-sm text-muted">Add photos to a public album or a service&apos;s gallery first.</p>
+          ) : (
+            <div className="max-h-56 space-y-3 overflow-y-auto pr-1" style={{ scrollbarWidth: "none" }}>
+              {albums.map((a) => (
+                <div key={a.albumId}>
+                  <p className="mb-1 text-xs text-muted">{a.title}</p>
+                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                    {a.photos.map((p) => (
+                      <button key={p.id} type="button" onClick={() => setPhoto({ albumId: a.albumId, id: p.id })} className={`aspect-square overflow-hidden rounded-lg ring-offset-2 ring-offset-surface ${photo?.id === p.id ? "ring-3 ring-brand-500" : "hover:opacity-80"}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo */}
+                        <img src={p.thumbUrl} alt="" className="size-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-2 dark:bg-brand-500/10">
+          <p className="min-w-0 text-xs text-brand-800 dark:text-brand-200">{title || body ? "Alexis can improve what you wrote." : "Pick the service, or write a few words, and Alexis writes it."}</p>
+          <Button size="sm" variant="secondary" loading={writing} disabled={writing || (!title.trim() && !body.trim() && !service)} onClick={askAlexis}>
+            <Sparkle className="size-4" /> {title || body ? "Improve with Alexis" : "Write with Alexis"}
+          </Button>
+        </div>
+        <Field label="Headline" hint={`${title.length}/40 is best`}>
+          <TextInput value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Book your wedding shoot for December" />
+        </Field>
+        <Field label="Text">
+          <TextArea value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)} placeholder="Beautiful photos that last forever. Message us to check your date." />
+        </Field>
+        {error ? <p className="text-sm text-error-600">{error}</p> : null}
+        <div className="flex justify-end border-t border-border pt-3">
+          <Button loading={pending} disabled={!albums} onClick={submit}>
+            Make the link
+          </Button>
+        </div>
+      </div>
+    </FormSheet>
   );
 }
 

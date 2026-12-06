@@ -20,7 +20,7 @@ import { fetchCurrencies, fetchProductBySlug, fetchShowroomSettings } from "@rep
 import { studioAccess } from "@repo/lib/studio-access/server";
 import { shownTemplate, templateSchema, type PageTemplate } from "@repo/lib/pro/core";
 import { chosenHeroPhotos } from "@repo/lib/pro/hero";
-import { proStatus } from "@repo/lib/pro/server";
+import { proStatus, tierOf } from "@repo/lib/pro/server";
 import { portalClient, studioAtSlug } from "@repo/lib/studio-portal/server";
 import { studiosOf } from "@repo/lib/studios/server";
 import { formatAmount } from "@repo/lib/tenancy/format";
@@ -138,7 +138,7 @@ export default async function SlugPage({ params, searchParams }: Params) {
  * from Pro & page look (only they can; everyone else sees the real page).
  */
 async function pageLook(tenantId: string, asked: string | string[] | undefined): Promise<{ template: PageTemplate; preview: boolean }> {
-  const status = await proStatus(tenantId);
+  const [status, tier] = await Promise.all([proStatus(tenantId), tierOf(tenantId)]);
   const wanted = templateSchema.safeParse(asked);
   if (wanted.success) {
     const session = await getClientSession();
@@ -147,7 +147,7 @@ async function pageLook(tenantId: string, asked: string | string[] | undefined):
       if (owned?.id === tenantId || working.some((w) => w.studio.id === tenantId)) return { template: wanted.data, preview: true };
     }
   }
-  return { template: shownTemplate(status), preview: false };
+  return { template: shownTemplate(tier, status.template), preview: false };
 }
 
 /** Over a previewed look: only the business sees it, and the way back. */

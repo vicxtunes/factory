@@ -7,8 +7,8 @@ import { bookedDays } from "@repo/lib/booking-requests/server";
 import { clientUrl } from "@repo/lib/client-portal/paths";
 import { dealPrice, runningDeal, type CategoryWithServices } from "@repo/lib/offerings/core";
 import { offerings } from "@repo/lib/offerings/server";
-import { isPro } from "@repo/lib/pro/core";
-import { proStatus } from "@repo/lib/pro/server";
+import { atLeast } from "@repo/lib/pro/core";
+import { tierOf } from "@repo/lib/pro/server";
 import type { Studio } from "@repo/lib/studios/core";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 import { formatAmount } from "@repo/lib/tenancy/format";
@@ -16,10 +16,10 @@ import type { TenantScope } from "@repo/lib/tenancy/types";
 
 import { BUSINESS_DAILY, BUSINESS_MONTHLY_USD, type FactItem, type PageFacts } from "./core";
 
-/** Whether this business's page has the chat (./core.ts): Pro, and the AI not switched off. */
+/** Whether this business's page has the simple "Ask us" chat (./core.ts): Basic or Pro, and the AI not switched off. */
 export async function businessChatOn(tenantId: string): Promise<boolean> {
-  const [status, settings] = await Promise.all([proStatus(tenantId), panelSettings()]);
-  return isPro(status) && settings.panelMode !== "off";
+  const [tier, settings] = await Promise.all([tierOf(tenantId), panelSettings()]);
+  return atLeast(tier, "basic") && settings.panelMode !== "off";
 }
 
 export interface ChatUsage {

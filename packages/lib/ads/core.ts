@@ -40,6 +40,8 @@ export interface AdInterest {
 /** One of the business's ads, with what it brought. */
 export interface StudioAd {
   id: string;
+  /** 'meta' = a Facebook / Instagram ad Aming buys; 'link' = a shareable link the business promotes anywhere (TikTok, a bio), no Meta and no money. */
+  kind: "meta" | "link";
   title: string;
   body: string;
   serviceSlug: string | null;

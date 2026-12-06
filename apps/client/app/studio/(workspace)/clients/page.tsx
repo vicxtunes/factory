@@ -6,6 +6,8 @@ import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { customers } from "@repo/lib/customers/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 
@@ -15,6 +17,8 @@ export const metadata = { title: "Clients · My Business" };
 
 export default async function StudioClientsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const { scope, access } = await requireStudio("clients");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const canEdit = canUse(access, "clients", "manage");
   return (
     <>

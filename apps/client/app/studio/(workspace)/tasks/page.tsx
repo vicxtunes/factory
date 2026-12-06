@@ -3,6 +3,8 @@ import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { localDate } from "@repo/lib/accounting/core/period";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse, type StudioAccess } from "@repo/lib/team/core";
 import { tasks } from "@repo/lib/tasks/server";
 import { team } from "@repo/lib/team/server";
@@ -12,6 +14,8 @@ export const metadata = { title: "Tasks · My Business" };
 
 export default async function StudioTasksPage() {
   const { scope, access } = await requireStudio("anyone");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const all = canUse(access, "projects");
   const canMove = canUse(access, "projects", "manage");
   return (

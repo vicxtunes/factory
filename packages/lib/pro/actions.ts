@@ -12,19 +12,30 @@ import { parseInput, type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
 import { studioOfCaller } from "@repo/lib/studios/server";
 
-import { buyProSchema, domainSchema, SERVER_IP, isPro, mayUse, ProError, proPageSchema, proPriceSchema, templateSchema } from "./core";
-import { askDomain, buyPro, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setProPage, setProPrice } from "./server";
+import { buyPlanSchema, domainSchema, SERVER_IP, mayUse, planPriceSchema, ProError, proPageSchema, templateSchema } from "./core";
+import { askDomain, buyPlan, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setPlanPrice, setProPage, tierOf } from "./server";
 
 const touched = () => revalidatePath("/studio/pro");
 
-/** A month of Pro from the owner's card, at the price they saw. */
-export async function payForPro(input: unknown): Promise<Result<string>> {
+/** Buy or renew a plan (Basic or Pro, monthly or yearly) from the owner's card, at the price they saw. */
+export async function payForPlan(input: unknown): Promise<Result<string>> {
   return runAction("pro", async () => {
     const { scope, session } = await studioOfCaller();
-    const { amount, autoRenew } = parseInput(buyProSchema, input);
-    const until = await buyPro(scope.tenantId, amount, { auto: false, renew: autoRenew, actorId: session.client_id, actorName: session.name });
+    const { tier, interval, amount, autoRenew } = parseInput(buyPlanSchema, input);
+    const until = await buyPlan(scope.tenantId, tier, interval, amount, { auto: false, renew: autoRenew, actorId: session.client_id, actorName: session.name });
     touched();
     return until;
+  });
+}
+
+/** Only the boss sets a tier+interval's price; none takes that plan off sale. */
+export async function setTierPrice(input: unknown): Promise<Result> {
+  return runAction("pro", async () => {
+    const session = await getDashboardSession();
+    if (!session?.isBoss) throw new ProError("Only the boss can set plan prices.");
+    const { tier, interval, price } = parseInput(planPriceSchema, input);
+    await setPlanPrice(tier, interval, price);
+    revalidatePath("/dashboard/studios");
   });
 }
 
@@ -41,20 +52,10 @@ export async function choosePageTemplate(template: unknown): Promise<Result> {
   return runAction("pro", async () => {
     const { scope } = await studioOfCaller("catalog");
     const id = parseInput(templateSchema, template);
-    if (!mayUse(await proStatus(scope.tenantId), id)) throw new ProError("That look is for Pro. Get Pro first.");
+    if (!mayUse(await tierOf(scope.tenantId), id)) throw new ProError("That look is for Pro. Get Pro first.");
     await setPageTemplate(scope.tenantId, id);
     touched();
     revalidatePath("/[slug]", "page");
-  });
-}
-
-/** Only the boss sets Pro's monthly price; none takes Pro off sale. */
-export async function setProMonthlyPrice(price: unknown): Promise<Result> {
-  return runAction("pro", async () => {
-    const session = await getDashboardSession();
-    if (!session?.isBoss) throw new ProError("Only the boss can set Pro's price.");
-    await setProPrice(parseInput(proPriceSchema, price));
-    revalidatePath("/dashboard/studios");
   });
 }
 
@@ -72,7 +73,7 @@ export async function saveProPage(input: unknown): Promise<Result> {
 export async function requestDomain(domain: unknown): Promise<Result> {
   return runAction("pro", async () => {
     const { scope, studio } = await studioOfCaller();
-    if (!isPro(await proStatus(scope.tenantId))) throw new ProError("Your own domain comes with Pro. Get Pro first.");
+    if ((await tierOf(scope.tenantId)) !== "pro") throw new ProError("Your own domain comes with Pro. Get Pro first.");
     const name = parseInput(domainSchema, domain);
     await askDomain(scope.tenantId, name);
     touched();
