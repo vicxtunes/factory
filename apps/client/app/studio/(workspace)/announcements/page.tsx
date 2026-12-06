@@ -3,13 +3,17 @@ import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { myStudioAnnouncements } from "@repo/lib/announcements/studio-actions";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 
 export const metadata = { title: "Announcements · My Business" };
 
 // The business's own pop-ups for its clients (packages/lib/announcements/studio-actions.ts).
 export default async function StudioAnnouncementsPage() {
-  const { access } = await requireStudio("catalog");
+  const { scope, access } = await requireStudio("catalog");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">

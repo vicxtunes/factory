@@ -3,6 +3,8 @@ import { Loading } from "@repo/ui/skeletons/Loading";
 import { BusinessCardAnalytics } from "@repo/ui/wallet/BusinessCardAnalytics";
 import { WalletTerms } from "@repo/ui/wallet/WalletTerms";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 import { getMyPhone } from "@repo/lib/wallet/actions";
 import { amingCard, businessTermsAccepted, getBusinessCard, storedPin, unlockedUntil } from "@repo/lib/wallet/studio";
@@ -16,6 +18,8 @@ export const metadata = { title: "Wallet · My Business" };
 // owe and the order requests are on Accounts (../accounts).
 export default async function StudioWalletPage() {
   const { scope, studio, access, session } = await requireStudio("money");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
 
   return (
     <Loading skeleton={<Skeleton className="h-[40rem] w-full rounded-[2rem]" />}>

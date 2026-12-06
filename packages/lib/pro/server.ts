@@ -8,7 +8,7 @@ import { createAdminClient } from "@repo/lib/supabase/admin";
 import { notifyActor } from "@repo/lib/push/send";
 import { clientPath, clientUrl } from "@repo/lib/client-portal/paths";
 
-import { onTrial, PLAN_TIERS, ProError, proPageSchema, templateSchema, type PageTemplate, type PlanInterval, type ProPage, type ProStatus, type Tier } from "./core";
+import { effectiveTier, planTotal, PLAN_TIERS, ProError, proPageSchema, templateSchema, type PageTemplate, type PlanInterval, type PlanPrices, type ProPage, type ProStatus, type Tier } from "./core";
 
 const db = () => createAdminClient();
 const PAGE = "/studio/pro";
@@ -52,20 +52,17 @@ export async function proStatus(tenantId: string): Promise<ProStatus> {
   return toStatus(data);
 }
 
-/** The boss's monthly price; null: Pro isn't on sale. */
-export async function proPrice(): Promise<number | null> {
-  const { data, error } = await db().from("pro_pricing").select("price").maybeSingle<{ price: number | string }>();
-  if (error) fail("read Pro's price", error);
-  return data ? Number(data.price) : null;
+/**
+ * The tier a business actually gets right now — the single gate for every
+ * feature. The beta flag (packages/lib/beta) is an early-access override that
+ * grants Pro-level access; otherwise it's the paid tier while the plan lasts,
+ * and Free once it ends. One query (plan, pro_until, beta).
+ */
+export async function tierOf(tenantId: string, now = new Date()): Promise<Tier> {
+  const { data, error } = await db().from("tenants").select("plan, pro_until, beta").eq("id", tenantId).single<{ plan: Tier; pro_until: string | null; beta: boolean }>();
+  if (error) fail("read the plan", error);
+  return effectiveTier({ plan: PLAN_TIERS.includes(data.plan) ? data.plan : "free", until: data.pro_until }, { beta: data.beta === true }, now);
 }
-
-export async function setProPrice(price: number | null): Promise<void> {
-  const { error } = await db().rpc("pro_price_set", { p_price: price });
-  if (error) fail("save Pro's price", error);
-}
-
-/** Each paid tier's per-month price, by interval (null: that one isn't on sale). */
-export type PlanPrices = Record<Exclude<Tier, "free">, Record<PlanInterval, number | null>>;
 
 export async function planPrices(): Promise<PlanPrices> {
   const { data, error } = await db().from("plan_pricing").select("tier, interval, price").returns<{ tier: Exclude<Tier, "free">; interval: PlanInterval; price: number | string }[]>();
@@ -169,20 +166,6 @@ export async function setProPage(page: ProPage): Promise<void> {
   if (error) fail("save the pricing page", error);
 }
 
-/** A month from the owner's card; returns the new end. */
-export async function buyPro(tenantId: string, amount: number, opts: { auto: boolean; renew: boolean; actorId: string; actorName: string }): Promise<string> {
-  const { data, error } = await db().rpc("pro_buy", {
-    p_tenant: tenantId,
-    p_amount: amount,
-    p_auto: opts.auto,
-    p_renew: opts.renew,
-    p_actor_id: opts.actorId,
-    p_actor_name: opts.actorName,
-  });
-  if (error) fail("pay for Pro", error);
-  return data as string;
-}
-
 export async function setAutoRenew(tenantId: string, on: boolean): Promise<void> {
   const { error } = await db().from("tenants").update({ pro_auto_renew: on }).eq("id", tenantId);
   if (error) fail("change renewing", error);
@@ -193,17 +176,13 @@ export async function setPageTemplate(tenantId: string, template: PageTemplate):
   if (error) fail("change the page's look", error);
 }
 
-/** Businesses with Pro now, and how many of them are on the trial (the boss's Studios page). */
-export async function proCounts(): Promise<{ pro: number; trial: number }> {
-  const { data, error } = await db()
-    .from("tenants")
-    .select("pro_until, pro_trial_until")
-    .not("owner_client_id", "is", null)
-    .gt("pro_until", new Date().toISOString())
-    .returns<Pick<Row, "pro_until" | "pro_trial_until">[]>();
-  if (error) fail("count Pro businesses", error);
-  const trial = data.filter((r) => onTrial({ until: r.pro_until, trialUntil: r.pro_trial_until })).length;
-  return { pro: data.length, trial };
+/** How many businesses are on each paid tier now (the boss's Studios page). */
+export async function planCounts(): Promise<Record<Exclude<Tier, "free">, number>> {
+  const { data, error } = await db().from("tenants").select("plan").not("owner_client_id", "is", null).gt("pro_until", new Date().toISOString()).returns<{ plan: Tier }[]>();
+  if (error) fail("count plans", error);
+  const out = { basic: 0, pro: 0 };
+  for (const r of data) if (r.plan === "basic" || r.plan === "pro") out[r.plan] += 1;
+  return out;
 }
 
 // ---- The round (apps/client instrumentation-node.ts) ----
@@ -230,66 +209,74 @@ interface RoundRow extends Row {
 }
 
 /**
- * Every few minutes: 3 days before a Pro period ends, a reminder; when it
- * ends, a month from the card if it renews by itself, else (or if the card is
- * short) a note that the page is back on Classic. Each notice once per period.
- * A period that ended over a week ago is left alone.
+ * Every few minutes: 3 days before a paid plan ends, a reminder; when it ends,
+ * a renewal from the card if it renews by itself (the same tier and interval,
+ * at today's price), else (or if the card is short) a note that the business
+ * is back to Free. Each notice once per period. A period that ended over a
+ * week ago is left alone.
  */
 export async function runProRound(now = new Date()): Promise<void> {
   const soon = new Date(now.getTime() + 3 * 86_400_000).toISOString();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const { data, error } = await db()
     .from("tenants")
-    .select("id, name, owner_client_id, pro_until, pro_trial_until, pro_auto_renew, page_template, pro_notice")
+    .select("id, name, owner_client_id, plan, plan_interval, pro_until, pro_trial_until, pro_auto_renew, page_template, pro_notice")
     .not("owner_client_id", "is", null)
     .eq("status", "active")
     .gt("pro_until", weekAgo)
     .lte("pro_until", soon)
     .returns<RoundRow[]>();
-  if (error) fail("read Pro's round", error);
+  if (error) fail("read the plan round", error);
   if (!data.length) return;
-  const price = await proPrice();
+  const prices = await planPrices();
 
   for (const r of data) {
     const until = r.pro_until!;
     const trial = !!r.pro_trial_until && new Date(until).getTime() <= new Date(r.pro_trial_until).getTime();
     const ended = new Date(until) <= now;
+    // A live paid period is always Basic or Pro (never Free); the trial is a Pro trial.
+    const tier: Exclude<Tier, "free"> = r.plan === "basic" ? "basic" : "pro";
+    const interval: PlanInterval = r.plan_interval ?? "monthly";
+    const perMonth = prices[tier]?.[interval] ?? null;
+    const amount = perMonth != null ? planTotal(perMonth, interval) : null;
+    const label = tier === "pro" ? "Pro" : "Basic";
+    const periodWord = interval === "annual" ? "year" : "month";
     const note = (kind: string) => `${kind}:${until}`;
     const mark = async (kind: string) => {
       const { error: e } = await db().from("tenants").update({ pro_notice: note(kind) }).eq("id", r.id).eq("pro_until", until);
-      if (e) console.error("pro: marking notice failed:", r.id, e);
+      if (e) console.error("plan: marking notice failed:", r.id, e);
     };
 
     if (!ended) {
       if (r.pro_notice === note("reminder")) continue;
       await mark("reminder");
-      const what = trial ? "Your free Pro trial" : "Your Pro month";
+      const what = trial ? "Your free Pro trial" : `Your ${label} ${periodWord}`;
       const body =
-        r.pro_auto_renew && price
-          ? `${what} ends ${day(until)}. It renews by itself for ${ugx(price)} from your Aming card: keep that much on it, or pay with MTN or Airtel on Pro & page look.`
-          : `${what} ends ${day(until)}. ${price ? `Keep your page's Pro look for ${ugx(price)} a month.` : ""} After that your page shows the Classic look.`;
-      await tell(r.owner_client_id, trial ? "Pro trial ending soon" : "Pro ending soon", body.trim());
+        r.pro_auto_renew && amount
+          ? `${what} ends ${day(until)}. It renews by itself for ${ugx(amount)} from your Aming card: keep that much on it, or pay with MTN or Airtel on your plan.`
+          : `${what} ends ${day(until)}. ${amount ? `Keep ${label} for ${ugx(amount)} a ${periodWord}.` : ""} After that your business goes back to Free.`;
+      await tell(r.owner_client_id, trial ? "Pro trial ending soon" : `${label} ending soon`, body.trim());
       continue;
     }
 
     if (r.pro_notice === note("ended")) continue;
-    if (r.pro_auto_renew && price) {
+    if (r.pro_auto_renew && amount) {
       try {
-        const next = await buyPro(r.id, price, { auto: true, renew: true, actorId: "system", actorName: "Renewed by itself" });
-        await tell(r.owner_client_id, "Pro renewed", `${ugx(price)} was taken from your Aming card. Pro is on until ${day(next)}.`);
+        const next = await buyPlan(r.id, tier, interval, amount, { auto: true, renew: true, actorId: "system", actorName: "Renewed by itself" });
+        await tell(r.owner_client_id, `${label} renewed`, `${ugx(amount)} was taken from your Aming card. ${label} is on until ${day(next)}.`);
         continue;
       } catch (err) {
         if (!(err instanceof ProError)) {
-          console.error("pro: renewing failed:", r.id, err);
+          console.error("plan: renewing failed:", r.id, err);
           continue;
         }
         await mark("ended");
-        await tell(r.owner_client_id, "Pro couldn't renew", `${err.message} Your page shows the Classic look until you pay for Pro on Pro & page look.`);
+        await tell(r.owner_client_id, `${label} couldn't renew`, `${err.message} Your business is back to Free until you pick a plan on your plan page.`);
         continue;
       }
     }
     await mark("ended");
-    await tell(r.owner_client_id, "Pro has ended", "Your page shows the Classic look, your own domain is off and your space is back to 2 GB plus any you bought. Nothing was deleted: pay for Pro to bring it all back.");
+    await tell(r.owner_client_id, `${label} has ended`, "Your business is back to Free: the Classic look, your own domain off, social media and ads paused, and 2 GB plus any space you bought. Nothing was deleted — pick a plan to bring it all back.");
   }
 }
 

@@ -13,6 +13,8 @@ import { localDate } from "@repo/lib/accounting/core/period";
 import { calendarViewSchema, viewRange, type CalendarView } from "@repo/lib/bookings/core";
 import { bookings } from "@repo/lib/bookings/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 
@@ -22,6 +24,8 @@ export const metadata = { title: "Bookings · My Business" };
 
 export default async function StudioBookingsPage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string; new?: string; quotation?: string; client?: string }> }) {
   const { scope, access } = await requireStudio("bookings");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const canEdit = canUse(access, "bookings", "manage");
   const params = await searchParams;
   const today = localDate(new Date(), scope.timeZone);

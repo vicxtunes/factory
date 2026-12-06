@@ -6,6 +6,8 @@ import { CardGridSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { projects } from "@repo/lib/projects/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 
@@ -15,6 +17,8 @@ export const metadata = { title: "Projects · My Business" };
 
 export default async function StudioProjectsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const { scope, access } = await requireStudio("projects");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const canEdit = canUse(access, "projects", "manage");
   return (
     <>

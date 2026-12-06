@@ -7,11 +7,15 @@ import { bookAccounts, bookLines, employees, projectChoices } from "@repo/lib/bu
 import { canUse } from "@repo/lib/team/core";
 import { requireStudio, type CallerStudio } from "@repo/lib/studios/server";
 
+import { tierGate } from "../../_workspace/gate";
+
 export const metadata = { title: "Employees · My Business" };
 
 // The people who work for the business, and their pay (packages/lib/business-books).
 export default async function EmployeesPage() {
   const caller = await requireStudio("money");
+  const wall = await tierGate(caller.scope.tenantId, "basic");
+  if (wall) return wall;
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">Everyone who works with you. Paying someone records it in your Books under Salaries.</p>

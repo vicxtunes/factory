@@ -55,11 +55,20 @@ export function effectiveTier(s: Pick<ProStatus, "plan" | "until">, opts?: { bet
   return !!s.until && new Date(s.until) > now ? s.plan : "free";
 }
 
+/** What Free gives, for the pricing page (Classic page + catalog; no management workspace). */
+export const FREE_FEATURES: string[] = ["Your public page in the Classic look", "Packages & services, and Aming products", "Your public links and social-media links", "2 GB of space"];
+
 /** Each paid tier's features, for the pricing page (cumulative: Pro includes Basic). */
 export const TIER_FEATURES: Record<Exclude<Tier, "free">, string[]> = {
-  basic: ["Business documents — invoices & quotations", "AI chat bot for simple questions about your business", "10 GB of space"],
+  basic: ["Studio Management — clients, bookings, projects, tasks, accounting", "Business documents — invoices & quotations", "AI chat bot for simple questions about your business", "10 GB of space"],
   pro: ["Social media management", "Ads management & ad designs", "Every page look", "Teams", "Agentic AI — your business manager", "Your own domain", "50 GB of space"],
 };
+
+/** What a plan costs to buy at `perMonth` for an interval: a month, or a year upfront (×12). Mirrors plan_buy. */
+export const planTotal = (perMonth: number, interval: PlanInterval): number => (interval === "annual" ? perMonth * 12 : perMonth);
+
+/** Each paid tier's per-month price, by interval (null: that tier+interval isn't on sale). */
+export type PlanPrices = Record<Exclude<Tier, "free">, Record<PlanInterval, number | null>>;
 
 /** A business's plan as it stands. */
 export interface ProStatus {
@@ -88,12 +97,12 @@ export const onTrial = (s: Pick<ProStatus, "until" | "trialUntil">, now = new Da
 
 export const templateOf = (id: string) => PAGE_TEMPLATES.find((t) => t.id === id) ?? PAGE_TEMPLATES[0];
 
-/** Whether the business may show this look now: free looks always, a Pro look with Pro (nothing is sold on its own: owner, 2026-11-22). */
-export const mayUse = (s: Pick<ProStatus, "until">, template: PageTemplate, now = new Date()) => !templateOf(template).pro || isPro(s, now);
+/** Whether a business on this tier may show this look: free looks always, a Pro look only on Pro (every look is Pro's). */
+export const mayUse = (tier: Tier, template: PageTemplate) => !templateOf(template).pro || tier === "pro";
 
-/** The look the public page shows: the chosen one, or Classic once it may no longer use it. */
-export function shownTemplate(s: Pick<ProStatus, "until" | "template">, now = new Date()): PageTemplate {
-  return mayUse(s, s.template, now) ? s.template : "classic";
+/** The look the public page shows: the chosen one, or Classic once the tier may no longer use it. */
+export function shownTemplate(tier: Tier, template: PageTemplate): PageTemplate {
+  return mayUse(tier, template) ? template : "classic";
 }
 
 /** Space a free business has, and with Pro (supabase/migrations/20270124100000_pro_offer.sql). */
@@ -130,11 +139,6 @@ export const domainSchema = z
 
 
 export const templateSchema = z.enum(PAGE_TEMPLATES.map((t) => t.id) as [PageTemplate, ...PageTemplate[]], "That look doesn't exist.");
-
-export const buyProSchema = z.object({
-  amount: z.number().int().positive(),
-  autoRenew: z.boolean(),
-});
 
 /** Buying a plan: which tier and interval, the price the buyer saw, and whether to auto-renew. */
 export const buyPlanSchema = z.object({

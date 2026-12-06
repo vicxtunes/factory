@@ -8,6 +8,8 @@ import { agentClients, agentOfClient, figuresFor } from "@repo/lib/agents/server
 import { createCustomer } from "@repo/lib/customers/actions";
 import { customers } from "@repo/lib/customers/server";
 import { agentClientSchema } from "@repo/lib/agents/core";
+import { atLeast } from "@repo/lib/pro/core";
+import { tierOf } from "@repo/lib/pro/server";
 import { ownStudio, studioOfCaller, studiosOf } from "@repo/lib/studios/server";
 import { canUse } from "@repo/lib/team/core";
 import { vendorJobs, vendors } from "@repo/lib/vendors/server";
@@ -85,10 +87,16 @@ async function studioTools(widgets: Widgets): Promise<{ read: AssistantTool[]; c
     return settingUp ? studioSetupTools(settingUp, widgets) : null;
   }
   const { scope, access, studio } = caller;
+  // Tier gate (the business manager): Basic may read the business's figures (simple Q&A);
+  // only Pro gets the agentic actions — document generation and changes. Free keeps just its
+  // public-page/catalog tools. The owner's page-setup tools are public-page editing, so always on.
+  const tier = await tierOf(scope.tenantId);
+  const managed = atLeast(tier, "basic");
+  const agentic = tier === "pro";
   const read: AssistantTool[] = [];
   const change: ChangeTool[] = [];
   const can: string[] = [];
-  if (canUse(access, "money")) {
+  if (managed && canUse(access, "money")) {
     read.push(
       readTool({
         name: "studio_money",
@@ -97,10 +105,10 @@ async function studioTools(widgets: Widgets): Promise<{ read: AssistantTool[]; c
         run: ({ period }) => accounting.overview(scope, { preset: period }),
       }),
     );
-    if (canUse(access, "money", "manage")) change.push(studioDocumentTool(scope));
-    can.push(canUse(access, "money", "manage") ? "see the studio's money and create quotations and invoices for its clients" : "see the studio's money");
+    if (agentic && canUse(access, "money", "manage")) change.push(studioDocumentTool(scope));
+    can.push(agentic && canUse(access, "money", "manage") ? "see the studio's money and create quotations and invoices for its clients" : "see the studio's money");
   }
-  if (canUse(access, "clients")) {
+  if (managed && canUse(access, "clients")) {
     read.push(
       readTool({
         name: "studio_clients",
@@ -116,7 +124,7 @@ async function studioTools(widgets: Widgets): Promise<{ read: AssistantTool[]; c
         },
       }),
     );
-    if (canUse(access, "clients", "manage")) change.push(
+    if (agentic && canUse(access, "clients", "manage")) change.push(
       changeTool({
         name: "add_studio_client",
         description: "Add a new client to the studio's client list.",
@@ -138,13 +146,14 @@ async function studioTools(widgets: Widgets): Promise<{ read: AssistantTool[]; c
         },
       }),
     );
-    can.push(canUse(access, "clients", "manage") ? "see and add the studio's clients" : "see the studio's clients");
+    can.push(agentic && canUse(access, "clients", "manage") ? "see and add the studio's clients" : "see the studio's clients");
   }
+  // Catalog tools shape the public page (packages, products, market prices): part of the Free public-page editing.
   if (canUse(access, "catalog")) {
     read.push(packagePhotosTool(scope, widgets), marketPricesTool(scope));
     can.push("add photos to its packages, and say what other studios on Aming charge (a range, no names)");
   }
-  if (canUse(access, "projects")) {
+  if (managed && canUse(access, "projects")) {
     read.push(
       readTool({
         name: "studio_vendor_jobs",
@@ -155,13 +164,18 @@ async function studioTools(widgets: Widgets): Promise<{ read: AssistantTool[]; c
     );
     can.push("see the studio's vendor jobs");
   }
-  const work = studioBusinessTools(scope, (area) => canUse(access, area), (area) => canUse(access, area, "manage"));
-  read.push(...work.read);
-  change.push(...work.change);
-  can.push(...work.words);
-  const jobs = studioJobChanges(scope.tenantId, { projects: canUse(access, "projects", "manage"), money: canUse(access, "money", "manage") });
-  change.push(...jobs);
-  if (jobs.length) can.push("call off, pay in, approve or raise a problem with vendor jobs");
+  if (managed) {
+    // Reads at Basic (simple Q&A); the matching changes only on Pro (the agentic manager).
+    const work = studioBusinessTools(scope, (area) => canUse(access, area), (area) => agentic && canUse(access, area, "manage"));
+    read.push(...work.read);
+    change.push(...work.change);
+    can.push(...work.words);
+  }
+  if (agentic) {
+    const jobs = studioJobChanges(scope.tenantId, { projects: canUse(access, "projects", "manage"), money: canUse(access, "money", "manage") });
+    change.push(...jobs);
+    if (jobs.length) can.push("call off, pay in, approve or raise a problem with vendor jobs");
+  }
   const social = canUse(access, "catalog", "manage") ? await studioSocialTools(studio).catch(() => null) : null;
   if (social) {
     read.push(...social.read);

@@ -4,9 +4,8 @@ import "server-only";
 // live in Zernio, read fresh each time; its posts are kept here too, so the
 // list, the monthly count and "paused when Pro ends" don't depend on Zernio.
 
-import { isBeta } from "@repo/lib/beta/server";
-import { isPro } from "@repo/lib/pro/core";
-import { proStatus, tell } from "@repo/lib/pro/server";
+import { effectiveTier, type Tier } from "@repo/lib/pro/core";
+import { tell, tierOf } from "@repo/lib/pro/server";
 import { createAdminClient } from "@repo/lib/supabase/admin";
 
 import { platformOf, POST_COLUMNS, SocialError, type BossSong, type PostStatus, type SocialAccount, type SocialPost, type SocialSettings, type Song } from "./core";
@@ -34,15 +33,13 @@ export async function saveSocialSettings(s: SocialSettings): Promise<void> {
   if (error) fail("save social settings", error);
 }
 
-/** Whether this business has Social Media: Pro, and (while it's beta-only) in the beta cohort. */
+/** Whether this business has Social Media: a Pro business (the beta flag grants Pro-level access). */
 export async function socialOn(tenantId: string): Promise<boolean> {
-  if (!(await isBeta(tenantId))) return false;
-  return isPro(await proStatus(tenantId));
+  return (await tierOf(tenantId)) === "pro";
 }
 
 export async function requirePro(tenantId: string): Promise<void> {
-  if (!(await isBeta(tenantId))) throw new SocialError("Social Media isn't open for your business yet.");
-  if (!isPro(await proStatus(tenantId))) throw new SocialError("Social posts are part of Pro. Get Pro on Pro & page look.");
+  if ((await tierOf(tenantId)) !== "pro") throw new SocialError("Social media management is part of Pro. Get Pro on your plan.");
 }
 
 /** The business's Zernio profile, made the first time. */
@@ -199,13 +196,13 @@ async function refreshOpen(): Promise<void> {
 async function pauseAndResume(): Promise<void> {
   const { data, error } = await db()
     .from("social_posts")
-    .select("id, tenant_id, caption, media, accounts, scheduled_at, status, zernio_post_id, tenants(zernio_profile_id, pro_until)")
+    .select("id, tenant_id, caption, media, accounts, scheduled_at, status, zernio_post_id, tenants(zernio_profile_id, pro_until, plan, beta)")
     .in("status", ["scheduled", "paused"])
     .limit(200);
   if (error) fail("read scheduled posts", error);
   const now = Date.now();
-  for (const r of data as unknown as (SocialPost & { tenant_id: string; zernio_post_id: string | null; tenants: { zernio_profile_id: string | null; pro_until: string | null } })[]) {
-    const pro = isPro({ until: r.tenants.pro_until });
+  for (const r of data as unknown as (SocialPost & { tenant_id: string; zernio_post_id: string | null; tenants: { zernio_profile_id: string | null; pro_until: string | null; plan: Tier; beta: boolean } })[]) {
+    const pro = effectiveTier({ plan: r.tenants.plan, until: r.tenants.pro_until }, { beta: r.tenants.beta }) === "pro";
     try {
       if (r.status === "scheduled" && !pro && r.zernio_post_id) {
         await z.deletePost(r.zernio_post_id);

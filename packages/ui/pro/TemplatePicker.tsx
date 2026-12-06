@@ -5,20 +5,19 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@repo/ui/Button";
 import { choosePageTemplate } from "@repo/lib/pro/actions";
-import { mayUse, PAGE_TEMPLATES, shownTemplate, templateOf, type PageTemplate, type ProStatus } from "@repo/lib/pro/core";
+import { mayUse, PAGE_TEMPLATES, shownTemplate, templateOf, type PageTemplate, type Tier } from "@repo/lib/pro/core";
 
 /**
  * The page's looks as cards: a sketch of each, a preview of the business's
  * own page in it (a new tab), and "Use this look". A Pro look without Pro
  * offers Pro (the panel above): looks aren't sold on their own.
  */
-export function TemplatePicker({ slug, status, canChange }: { slug: string | null; status: ProStatus; canChange: boolean }) {
+export function TemplatePicker({ slug, tier, chosen, canChange }: { slug: string | null; tier: Tier; chosen: PageTemplate; canChange: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<PageTemplate | null>(null);
-  const chosen = status.template;
-  const shown = shownTemplate(status);
+  const shown = shownTemplate(tier, chosen);
 
   function use(id: PageTemplate) {
     setError(null);
@@ -42,7 +41,7 @@ export function TemplatePicker({ slug, status, canChange }: { slug: string | nul
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {PAGE_TEMPLATES.map((t) => {
           const live = t.id === shown;
-          const locked = !mayUse(status, t.id);
+          const locked = !mayUse(tier, t.id);
           return (
             <li key={t.id} className={`flex flex-col overflow-hidden rounded-2xl border bg-surface ${live ? "border-brand-500 ring-2 ring-brand-500/25" : "border-border"}`}>
               <LookSketch id={t.id} />
