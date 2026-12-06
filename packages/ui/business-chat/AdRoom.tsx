@@ -15,7 +15,7 @@ import type { PinnedAd } from "@repo/lib/ads/server";
  * at the top with its price; Alexis greets them; one tap on a question, or a few words, and their
  * name and number, and they're in the business's chat with Alexis selling.
  */
-export function AdRoom({ slug, studioName, logoUrl, ad, signedIn, askContact }: { slug: string; studioName: string; logoUrl: string | null; ad: PinnedAd; signedIn: boolean; askContact: boolean }) {
+export function AdRoom({ slug, studioName, logoUrl, ad, signedIn, askContact, share }: { slug: string; studioName: string; logoUrl: string | null; ad: PinnedAd; signedIn: boolean; askContact: boolean; share?: boolean }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -31,7 +31,8 @@ export function AdRoom({ slug, studioName, logoUrl, ad, signedIn, askContact }: 
     if (!text.trim()) return setError("Write your question, or tap one above.");
     setBusy(true);
     setError(null);
-    const res = await startLeadAt(slug, signedIn || !askContact ? { message: text, via: "ad", ad: ad.id } : { name, phone, message: text, via: "ad", ad: ad.id });
+    const via = share ? "share" : "ad";
+    const res = await startLeadAt(slug, signedIn || !askContact ? { message: text, via, ad: ad.id } : { name, phone, message: text, via, ad: ad.id });
     if (!res.ok) {
       setError(res.error);
       setBusy(false);

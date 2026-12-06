@@ -18,7 +18,7 @@ import { Close, Copy, FileText, LinkOut } from "@repo/ui/social/editor/icons";
 import { toast } from "@repo/ui/Toaster";
 
 type Album = { albumId: string; title: string; photos: { id: string; thumbUrl: string }[] };
-type Setup = { albums: Album[]; services: { slug: string; name: string }[]; feePercent: number; minDaily: number; pageName: string | null; practice: boolean; balance: number | null };
+type Setup = { albums: Album[]; services: { slug: string; name: string }[]; feePercent: number; minDaily: number; pageName: string | null; practice: boolean; balance: number | null; pro: boolean };
 
 const ugx = (n: number) => `UGX ${Math.round(n).toLocaleString("en-UG")}`;
 
@@ -71,25 +71,37 @@ function NewLinkAd({ tenantId, onClose }: { tenantId: string; onClose: () => voi
     });
   }
 
-  const copy = async () => {
-    if (!made) return;
-    try {
-      await navigator.clipboard.writeText(made);
-      toast.success("Link copied", { description: "Paste it in the business's TikTok, bio or status." });
-    } catch {
-      toast.error("Couldn't copy", { description: made });
-    }
+  const copy = (text: string, label: string) => {
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast.success(`${label} copied`, { description: "Paste it wherever you like." }))
+      .catch(() => toast.error("Couldn't copy", { description: text }));
   };
 
   if (made) {
+    const leadsLink = `${made}?via=share`;
     return (
       <FormSheet open onClose={onClose} title="The link is ready">
         <div className="space-y-4">
           <p className="text-sm text-muted">Share it anywhere — TikTok, the business&apos;s bio, a status. Whoever taps it lands in a chat with the page and becomes a lead here.</p>
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
-            <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
-            <Button size="sm" onClick={copy}><Copy className="size-4" /> Copy</Button>
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted">Ad link</p>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+              <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
+              <Button size="sm" onClick={() => copy(made, "Ad link")}><Copy className="size-4" /> Copy</Button>
+            </div>
           </div>
+          {setup?.pro ? (
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted">Leads link <span className="font-normal">— for WhatsApp status, bios, anywhere off Meta</span></p>
+              <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+                <span className="min-w-0 flex-1 truncate text-sm tnum">{leadsLink}</span>
+                <Button size="sm" onClick={() => copy(leadsLink, "Leads link")}><Copy className="size-4" /> Copy</Button>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-xl bg-background px-3 py-2 text-xs text-muted">A separate <span className="font-medium">Leads link</span> for WhatsApp status and bios (external leads) comes with Pro.</p>
+          )}
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <a href={made} target="_blank" rel="noreferrer" className={buttonClass("secondary")}><LinkOut className="size-4" /> Open</a>
             <Button onClick={onClose}>Done</Button>

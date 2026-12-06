@@ -16,8 +16,9 @@ import { StudioShell } from "../../studio-shell";
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
-export default async function AdRoomPage({ params }: { params: Promise<{ slug: string; adId: string }> }) {
+export default async function AdRoomPage({ params, searchParams }: { params: Promise<{ slug: string; adId: string }>; searchParams: Promise<{ via?: string }> }) {
   const { slug: raw, adId } = await params;
+  const { via } = await searchParams;
   const slug = decodeURIComponent(raw);
   const at = await studioAtSlug(slug);
   if (!at) notFound();
@@ -29,7 +30,7 @@ export default async function AdRoomPage({ params }: { params: Promise<{ slug: s
   const [me, logoUrl, alexis] = await Promise.all([portalClient(at.studio.id), studioAccess.logoUrl(at.studio.logoKey), leadAssistantOn(at.studio.id).catch(() => false)]);
   return (
     <StudioShell studio={{ name: at.studio.name, logoUrl, slug }} signedInAs={me?.name ?? null} title={ad.title}>
-      <AdRoom slug={slug} studioName={at.studio.name} logoUrl={logoUrl} ad={ad} signedIn={!!me} askContact={!alexis} />
+      <AdRoom slug={slug} studioName={at.studio.name} logoUrl={logoUrl} ad={ad} signedIn={!!me} askContact={!alexis} share={via === "share"} />
     </StudioShell>
   );
 }

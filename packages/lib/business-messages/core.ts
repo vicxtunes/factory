@@ -55,6 +55,8 @@ export interface LeadRow extends LeadView {
   customerId: string;
   name: string;
   phone: string | null;
+  /** The lead came in through the ad's Leads link — shared off Meta (WhatsApp, a bio). */
+  external: boolean;
   isNew: boolean;
   createdAt: string;
   /** Their last message or the business's, and when. */

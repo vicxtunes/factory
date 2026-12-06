@@ -871,12 +871,14 @@ async function followAd(ad: AdRow, s: AdsSettings, rate: number, now: Date, list
   );
 }
 
-/** What My Business → Ads shows: the business's ads, whether it may start them (the owner pays), and practice or real. */
-export async function adsPageData(c: { studio: Studio; access: { owner: boolean } }): Promise<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean }> {
+/** What My Business → Ads shows: the business's ads, whether it may start them (the owner pays), practice or real, and Pro (the Leads link is Pro-only). */
+export async function adsPageData(c: { studio: Studio; access: { owner: boolean } }): Promise<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean; pro: boolean }> {
   const { amingCardBalance } = await import("@repo/lib/wallet/studio");
+  const { proStatus } = await import("@repo/lib/pro/server");
+  const { isPro } = await import("@repo/lib/pro/core");
   const owner = c.access.owner;
-  const [s, list, balance, on] = await Promise.all([adsSettings(), listAds(c.studio), owner ? amingCardBalance(c.studio.ownerClientId) : Promise.resolve(null), adsOn(c.studio.id)]);
-  return { ads: list, canStart: owner, balance, feePercent: s.feePercent, minDaily: s.minDailyUgx, pageName: s.pageName, practice: !on };
+  const [s, list, balance, on, pro] = await Promise.all([adsSettings(), listAds(c.studio), owner ? amingCardBalance(c.studio.ownerClientId) : Promise.resolve(null), adsOn(c.studio.id), proStatus(c.studio.id).then(isPro)]);
+  return { ads: list, canStart: owner, balance, feePercent: s.feePercent, minDaily: s.minDailyUgx, pageName: s.pageName, practice: !on, pro };
 }
 
 /** Every business's ads, newest first, for the boss (Dashboard → Ads). */

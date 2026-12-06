@@ -51,7 +51,8 @@ export const startLeadSchema = z.object({
       return z.NEVER;
     }),
   message: z.string().trim().min(1, "Write your message.").max(1000, "Keep it under 1,000 letters."),
-  via: z.enum(["page", "ad"]).default("page"),
+  // 'share' = the ad's Leads link, shared off Meta (WhatsApp, a bio): the same ad, counted as an external lead.
+  via: z.enum(["page", "ad", "share"]).default("page"),
   ad: z.string().trim().max(120).optional(),
 });
 
@@ -72,10 +73,10 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
     if (!parsedMessage.success) throw new BizChatError(parsedMessage.error.issues[0]?.message ?? "Check your message.");
     const { message, via, ad } = parsedMessage.data;
     const chatId = await upsertChat(at.studio.id, signedIn.customerId, null);
-    // From an ad, they're a lead too (so Alexis sells), unless one is open.
-    const started = via === "ad" && (await recordLead(at.studio.id, signedIn.customerId, chatId, "ad", ad ?? null, false));
+    // From an ad or its Leads link, they're a lead too (so Alexis sells), unless one is open.
+    const started = (via === "ad" || via === "share") && (await recordLead(at.studio.id, signedIn.customerId, chatId, "ad", ad ?? null, false, via === "share"));
     await send({ side: "customer", studio: at.studio, customerId: signedIn.customerId, name: signedIn.name, slug: pageSlug }, chatId, { body: message });
-    if (started) await alertNewLead(at.studio, chatId, signedIn.name, "ad", message);
+    if (started) await alertNewLead(at.studio, chatId, signedIn.name, via, message);
     return { session: null, chatId, slug: pageSlug };
   }
   const parsed = startLeadSchema.safeParse(raw);
@@ -95,16 +96,17 @@ export async function startLead(slug: string, raw: unknown): Promise<{ session: 
   const session = await portal.openDevice(at.studio.id, customer.id);
   const chatId = await upsertChat(at.studio.id, customer.id, null);
   // The lead first, so Alexis (who answers right after the message) knows they're one, and from which ad.
-  const started = await recordLead(at.studio.id, customer.id, chatId, input.via, input.via === "ad" ? (input.ad ?? null) : null, isNew);
+  const fromAd = input.via === "ad" || input.via === "share";
+  const started = await recordLead(at.studio.id, customer.id, chatId, fromAd ? "ad" : "page", fromAd ? (input.ad ?? null) : null, isNew, input.via === "share");
   await send({ side: "customer", studio: at.studio, customerId: customer.id, name: customer.name, slug: pageSlug }, chatId, { body: input.message });
   if (started) await alertNewLead(at.studio, chatId, input.phone ? `${customer.name} (${input.phone})` : customer.name, input.via, input.message);
   return { session, chatId, slug: pageSlug };
 }
 
-async function alertNewLead(studio: Studio, chatId: string, who: string, via: "page" | "ad", message: string): Promise<void> {
+async function alertNewLead(studio: Studio, chatId: string, who: string, via: "page" | "ad" | "share", message: string): Promise<void> {
   const { alertTeam } = await import("./alerts");
   await alertTeam(studio, {
-    title: via === "ad" ? "New lead from your ad" : "New lead from your page",
+    title: via === "share" ? "New lead from your link" : via === "ad" ? "New lead from your ad" : "New lead from your page",
     body: `${who}: "${message.slice(0, 200)}"\n\nAlexis is answering. Open the chat to follow or take over.`,
     url: `/studio/messages?c=${chatId}`,
     button: "Open the chat",
@@ -112,19 +114,19 @@ async function alertNewLead(studio: Studio, chatId: string, who: string, via: "p
 }
 
 /** A lead starts unless this client has one open; true when it started. */
-async function recordLead(tenantId: string, customerId: string, chatId: string, source: "page" | "ad", adRef: string | null, isNew: boolean): Promise<boolean> {
+async function recordLead(tenantId: string, customerId: string, chatId: string, source: "page" | "ad", adRef: string | null, isNew: boolean, external = false): Promise<boolean> {
   const openSince = new Date(Date.now() - LEAD_DAYS * 86_400_000).toISOString();
   const { data: open } = await db().from("business_leads").select("id").eq("tenant_id", tenantId).eq("customer_id", customerId).is("lost_at", null).gte("created_at", openSince).limit(1);
   if (open?.length) return false;
-  const { error } = await db().from("business_leads").insert({ tenant_id: tenantId, customer_id: customerId, chat_id: chatId, source, ad_ref: adRef, is_new: isNew });
+  const { error } = await db().from("business_leads").insert({ tenant_id: tenantId, customer_id: customerId, chat_id: chatId, source, ad_ref: adRef, is_new: isNew, external });
   if (error) console.error("leads: couldn't record the lead:", error.message);
   return !error;
 }
 
 // ── The business's list ──────────────────────────────────────────────────
 
-type LeadDbRow = { id: string; customer_id: string; chat_id: string; source: "page" | "ad"; is_new: boolean; lost_at: string | null; created_at: string; closed_by_assistant: boolean; contact_phone: string | null };
-const LEAD_COLUMNS = "id, customer_id, chat_id, source, is_new, lost_at, created_at, closed_by_assistant, contact_phone";
+type LeadDbRow = { id: string; customer_id: string; chat_id: string; source: "page" | "ad"; external: boolean; is_new: boolean; lost_at: string | null; created_at: string; closed_by_assistant: boolean; contact_phone: string | null };
+const LEAD_COLUMNS = "id, customer_id, chat_id, source, external, is_new, lost_at, created_at, closed_by_assistant, contact_phone";
 type Progress = LeadView & { collected: number; closedByAssistant: boolean };
 
 /** Long id lists go in pieces: a request's address has a length limit. */
@@ -213,6 +215,7 @@ export async function listLeads(v: Viewer & { side: "business" }): Promise<LeadR
       customerId: l.customer_id,
       name: person.get(l.customer_id)?.name ?? "Client",
       phone: person.get(l.customer_id)?.phone ?? l.contact_phone,
+      external: l.external,
       isNew: l.is_new,
       createdAt: l.created_at,
       lastPreview: c?.last_preview ?? null,

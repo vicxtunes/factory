@@ -6,7 +6,7 @@ import { useCallback, useState } from "react";
 import { formatListTime } from "@repo/ui/chat/format";
 import { Button } from "@repo/ui/Button";
 import { FormSheet } from "@repo/ui/FormSheet";
-import { Chat, CheckCircle, Globe, Megaphone, Phone, Plus, Sparkle, UserIcon, Wallet } from "@repo/ui/social/editor/icons";
+import { Chat, CheckCircle, Globe, LinkOut, Megaphone, Phone, Plus, Sparkle, UserIcon, Wallet } from "@repo/ui/social/editor/icons";
 import { StatCard } from "@repo/ui/StatCard";
 import { Avatar } from "@repo/ui/profile/Avatar";
 import { Tabs } from "@repo/ui/Tabs";
@@ -198,8 +198,8 @@ export function Leads({ initial }: { initial: { leads: LeadRow[]; assistant: boo
                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <LeadPill status={l.status} />
                     <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-muted dark:bg-white/10">
-                      {l.source === "ad" ? <Megaphone className="size-3" /> : <Globe className="size-3" />}
-                      {l.source === "ad" ? "Ad" : "Page"}
+                      {l.external ? <LinkOut className="size-3" /> : l.source === "ad" ? <Megaphone className="size-3" /> : <Globe className="size-3" />}
+                      {l.external ? "Link" : l.source === "ad" ? "Ad" : "Page"}
                     </span>
                     {l.closedByAssistant ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">

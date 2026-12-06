@@ -104,10 +104,12 @@ export async function managedBusinesses(): Promise<ManagedBusiness[]> {
 }
 
 /** One managed business's leads and ads, for the team to work on. */
-export async function managedDetail(tenantId: unknown): Promise<{ studio: Studio; leads: LeadRow[]; ads: StudioAd[] }> {
+export async function managedDetail(tenantId: unknown): Promise<{ studio: Studio; leads: LeadRow[]; ads: StudioAd[]; pro: boolean }> {
   const studio = await managed(tenantId);
-  const [leads, ads] = await Promise.all([listLeads(asTeam(studio, studio.id)), listAds(studio)]);
-  return { studio, leads, ads };
+  const { proStatus } = await import("@repo/lib/pro/server");
+  const { isPro } = await import("@repo/lib/pro/core");
+  const [leads, ads, pro] = await Promise.all([listLeads(asTeam(studio, studio.id)), listAds(studio), proStatus(studio.id).then(isPro)]);
+  return { studio, leads, ads, pro };
 }
 
 /** A lead's chat, read as the business. */
@@ -150,18 +152,23 @@ export interface ManagedAdSetup {
   practice: boolean;
   /** The owner's Aming card, where the ad is paid from; null if there's no owner. */
   balance: number | null;
+  /** The business has Pro: its ads get a Leads link (external, off-Meta) too. */
+  pro: boolean;
 }
 
 export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup> {
   const studio = await managed(tenantId);
   const { offerings } = await import("@repo/lib/offerings/server");
   const { amingCardBalance } = await import("@repo/lib/wallet/studio");
-  const [s, albums, cats, on, balance] = await Promise.all([
+  const { proStatus } = await import("@repo/lib/pro/server");
+  const { isPro } = await import("@repo/lib/pro/core");
+  const [s, albums, cats, on, balance, pro] = await Promise.all([
     adsSettings(),
     adPhotos(studio),
     offerings.showroom(studioScope(studio), "service"),
     adsOn(studio.id),
     studio.ownerClientId ? amingCardBalance(studio.ownerClientId) : Promise.resolve(null),
+    proStatus(studio.id).then(isPro),
   ]);
   return {
     albums,
@@ -171,6 +178,7 @@ export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup>
     pageName: s.pageName,
     practice: !on,
     balance,
+    pro,
   };
 }
 

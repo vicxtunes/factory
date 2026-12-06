@@ -24,7 +24,7 @@ async function business() {
   return c;
 }
 
-export async function myAds(): Promise<Result<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean }>> {
+export async function myAds(): Promise<Result<{ ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean; pro: boolean }>> {
   return runAction("ads", async () => ads.adsPageData(await business()));
 }
 

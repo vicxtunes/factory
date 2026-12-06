@@ -52,24 +52,26 @@ export function AssistantToggle({ tenantId, chatId, paused }: { tenantId: string
   );
 }
 
-export function AdControls({ tenantId, adId, status, kind, link }: { tenantId: string; adId: string; status: AdStatus; kind?: "meta" | "link"; link?: string }) {
+export function AdControls({ tenantId, adId, status, kind, link, pro }: { tenantId: string; adId: string; status: AdStatus; kind?: "meta" | "link"; link?: string; pro?: boolean }) {
   const { pending, run } = useAction();
   if (!isLive(status)) return null;
   if (kind === "link") {
-    const copy = async () => {
-      if (!link) return;
-      try {
-        await navigator.clipboard.writeText(link);
-        toast.success("Link copied", { description: "Paste it in the business's TikTok, bio or status." });
-      } catch {
-        toast.error("Couldn't copy", { description: link });
-      }
+    const copy = (text: string, label: string) => {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => toast.success(`${label} copied`, { description: "Paste it wherever you like." }))
+        .catch(() => toast.error("Couldn't copy", { description: text }));
     };
     return (
       <span className="flex gap-2">
-        <Button variant="secondary" size="sm" onClick={copy}>
-          <Copy className="size-3.5" /> Copy link
+        <Button variant="secondary" size="sm" disabled={!link} onClick={() => link && copy(link, "Ad link")}>
+          <Copy className="size-3.5" /> {pro ? "Ad link" : "Copy link"}
         </Button>
+        {pro ? (
+          <Button variant="secondary" size="sm" disabled={!link} onClick={() => link && copy(`${link}?via=share`, "Leads link")}>
+            <Copy className="size-3.5" /> Leads link
+          </Button>
+        ) : null}
         <Button variant="danger" size="sm" loading={pending} onClick={() => confirm("Stop this link? It will leave the live list.") && run(() => stopBusinessAd(tenantId, adId))}>
           Stop
         </Button>

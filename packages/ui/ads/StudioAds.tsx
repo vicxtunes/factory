@@ -42,7 +42,20 @@ const BADGE: Record<AdStatus, { status: ProductionStatus; late: boolean }> = {
   failed: { status: "completed", late: true },
 };
 
-type Info = { ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean };
+type Info = { ads: StudioAd[]; canStart: boolean; balance: number | null; feePercent: number; minDaily: number; pageName: string | null; practice: boolean; pro: boolean };
+
+/** The ad's self-share "Leads link" (same ad, external traffic off Meta: WhatsApp, a bio). */
+const leadsLinkOf = (adLink: string) => `${adLink}?via=share`;
+
+/** Copy text to the clipboard with a toast. */
+async function copyToClipboard(text: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${label} copied`, { description: "Paste it wherever you like." });
+  } catch {
+    toast.error("Couldn't copy", { description: text });
+  }
+}
 
 export function StudioAds({ initial }: { initial: Info }) {
   const [info, setInfo] = useState<Info | null>(initial);
@@ -138,7 +151,7 @@ export function StudioAds({ initial }: { initial: Info }) {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {ads.map((a) => (
-            <AdCard key={a.id} ad={a} onChanged={load} />
+            <AdCard key={a.id} ad={a} pro={info?.pro ?? false} onChanged={load} />
           ))}
         </ul>
       )}
@@ -161,7 +174,7 @@ export function StudioAds({ initial }: { initial: Info }) {
         />
       ) : null}
 
-      {linking ? <LinkAd onClose={() => setLinking(false)} onMade={() => void load()} /> : null}
+      {linking ? <LinkAd pro={info?.pro ?? false} onClose={() => setLinking(false)} onMade={() => void load()} /> : null}
     </div>
   );
 }
@@ -174,7 +187,7 @@ function ugxShort(n: number): string {
   return `UGX ${v.toLocaleString("en-UG")}`;
 }
 
-function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
+function AdCard({ ad, pro, onChanged }: { ad: StudioAd; pro: boolean; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const act = async (run: () => Promise<{ ok: boolean; error?: string }>, done: string, description?: string) => {
     setBusy(true);
@@ -184,14 +197,6 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
   };
   const live = isLive(ad.status);
   const linkAd = ad.kind === "link";
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(ad.link);
-      toast.success("Link copied", { description: "Paste it in your TikTok, bio or status." });
-    } catch {
-      toast.error("Couldn't copy", { description: ad.link });
-    }
-  };
   const figures: [string, number, (p: { className?: string }) => React.ReactNode][] = linkAd
     ? [
         ["Wrote", ad.leads, Chat],
@@ -262,10 +267,16 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
           <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
             {linkAd ? (
               <>
-                <Button variant="secondary" size="sm" onClick={copyLink}>
+                <Button variant="secondary" size="sm" onClick={() => copyToClipboard(ad.link, "Ad link")}>
                   <Copy className="size-3.5" />
-                  Copy link
+                  {pro ? "Ad link" : "Copy link"}
                 </Button>
+                {pro ? (
+                  <Button variant="secondary" size="sm" onClick={() => copyToClipboard(leadsLinkOf(ad.link), "Leads link")}>
+                    <Copy className="size-3.5" />
+                    Leads link
+                  </Button>
+                ) : null}
                 <a href={ad.link} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
                   <LinkOut className="size-4" />
                   Open
@@ -301,7 +312,7 @@ function AdCard({ ad, onChanged }: { ad: StudioAd; onChanged: () => void }) {
 
 // ── Share link (promote anywhere: TikTok, a bio, a status) ──────────────────
 
-function LinkAd({ onClose, onMade }: { onClose: () => void; onMade: () => void }) {
+function LinkAd({ pro, onClose, onMade }: { pro: boolean; onClose: () => void; onMade: () => void }) {
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [services, setServices] = useState<{ slug: string; name: string }[]>([]);
   const [service, setService] = useState("");
@@ -340,28 +351,34 @@ function LinkAd({ onClose, onMade }: { onClose: () => void; onMade: () => void }
     });
   }
 
-  const copy = async () => {
-    if (!made) return;
-    try {
-      await navigator.clipboard.writeText(made);
-      toast.success("Link copied", { description: "Paste it in your TikTok, bio or status." });
-    } catch {
-      toast.error("Couldn't copy", { description: made });
-    }
-  };
-
-  // Made: show the link to copy and share.
+  // Made: show the link(s) to copy and share.
   if (made) {
     return (
       <FormSheet open onClose={onClose} title="Your link is ready">
         <div className="space-y-4">
-          <p className="text-sm text-muted">Share this anywhere — TikTok, your bio, a status. Whoever taps it lands in a chat with your page and becomes a lead here.</p>
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
-            <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
-            <Button size="sm" onClick={copy}>
-              <Copy className="size-4" /> Copy
-            </Button>
+          <p className="text-sm text-muted">Share it anywhere — TikTok, your bio, a status. Whoever taps it lands in a chat with your page and becomes a lead here.</p>
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted">Ad link</p>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+              <span className="min-w-0 flex-1 truncate text-sm tnum">{made}</span>
+              <Button size="sm" onClick={() => copyToClipboard(made, "Ad link")}>
+                <Copy className="size-4" /> Copy
+              </Button>
+            </div>
           </div>
+          {pro ? (
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted">Leads link <span className="font-normal">— for WhatsApp status, bios, anywhere off Meta</span></p>
+              <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-3">
+                <span className="min-w-0 flex-1 truncate text-sm tnum">{leadsLinkOf(made)}</span>
+                <Button size="sm" onClick={() => copyToClipboard(leadsLinkOf(made), "Leads link")}>
+                  <Copy className="size-4" /> Copy
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-xl bg-background px-3 py-2 text-xs text-muted">A separate <span className="font-medium">Leads link</span> for WhatsApp status and bios (tracked as external leads) comes with Pro.</p>
+          )}
           <div className="flex justify-end gap-2 border-t border-border pt-3">
             <a href={made} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
               <LinkOut className="size-4" /> Open

@@ -28,7 +28,7 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
 
   const detail = await managedDetail(tenantId).catch(() => null);
   if (!detail) notFound();
-  const { studio, leads, ads } = detail;
+  const { studio, leads, ads, pro } = detail;
   const chat = c ? await managedThread(tenantId, c).catch(() => null) : null;
 
   return (
@@ -71,7 +71,7 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
           columns={[
             { key: "name", header: "Who", render: (r) => <Link href={`/dashboard/managed/${tenantId}?c=${r.chatId}`} className="font-medium text-brand-600 hover:underline">{r.name}{r.waiting ? <span className="ml-1 text-error-600">•</span> : null}</Link> },
             { key: "status", header: "Status", render: (r) => LEAD_LABEL[r.status] },
-            { key: "source", header: "From", render: (r) => <span className="text-muted">{r.source === "ad" ? "Ad" : "Page"}</span> },
+            { key: "source", header: "From", render: (r) => <span className="text-muted">{r.external ? "Link" : r.source === "ad" ? "Ad" : "Page"}</span> },
             { key: "last", header: "Last message", render: (r) => <span className="max-w-64 truncate text-muted">{r.lastPreview ?? "–"}</span> },
             { key: "at", header: "When", render: (r) => <span className="whitespace-nowrap text-muted">{when(r.lastMessageAt)}</span> },
           ]}
@@ -96,7 +96,7 @@ export default async function ManagedBusinessPage({ params, searchParams }: { pa
             { key: "spend", header: "Spent", align: "right", render: (r) => (r.kind === "link" ? <span className="text-muted">Link</span> : `${ugx(r.spend)} / ${ugx(r.budget)}`) },
             { key: "leads", header: "Wrote", align: "right", render: (r) => r.leads },
             { key: "booked", header: "Booked", align: "right", render: (r) => r.booked },
-            { key: "controls", header: "", render: (r) => <AdControls tenantId={tenantId} adId={r.id} status={r.status} kind={r.kind} link={r.link} /> },
+            { key: "controls", header: "", render: (r) => <AdControls tenantId={tenantId} adId={r.id} status={r.status} kind={r.kind} link={r.link} pro={pro} /> },
           ]}
         />
       </section>
