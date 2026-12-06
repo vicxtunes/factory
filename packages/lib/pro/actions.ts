@@ -12,8 +12,8 @@ import { parseInput, type Result } from "@repo/lib/kernel/core";
 import { runAction } from "@repo/lib/kernel/server/action";
 import { studioOfCaller } from "@repo/lib/studios/server";
 
-import { buyProSchema, domainSchema, SERVER_IP, isPro, mayUse, ProError, proPageSchema, proPriceSchema, templateSchema } from "./core";
-import { askDomain, buyPro, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setProPage, setProPrice } from "./server";
+import { buyPlanSchema, buyProSchema, domainSchema, SERVER_IP, isPro, mayUse, planPriceSchema, ProError, proPageSchema, proPriceSchema, templateSchema } from "./core";
+import { askDomain, buyPlan, buyPro, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setPlanPrice, setProPage, setProPrice } from "./server";
 
 const touched = () => revalidatePath("/studio/pro");
 
@@ -25,6 +25,28 @@ export async function payForPro(input: unknown): Promise<Result<string>> {
     const until = await buyPro(scope.tenantId, amount, { auto: false, renew: autoRenew, actorId: session.client_id, actorName: session.name });
     touched();
     return until;
+  });
+}
+
+/** Buy or renew a plan (Basic or Pro, monthly or yearly) from the owner's card, at the price they saw. */
+export async function payForPlan(input: unknown): Promise<Result<string>> {
+  return runAction("pro", async () => {
+    const { scope, session } = await studioOfCaller();
+    const { tier, interval, amount, autoRenew } = parseInput(buyPlanSchema, input);
+    const until = await buyPlan(scope.tenantId, tier, interval, amount, { auto: false, renew: autoRenew, actorId: session.client_id, actorName: session.name });
+    touched();
+    return until;
+  });
+}
+
+/** Only the boss sets a tier+interval's price; none takes that plan off sale. */
+export async function setTierPrice(input: unknown): Promise<Result> {
+  return runAction("pro", async () => {
+    const session = await getDashboardSession();
+    if (!session?.isBoss) throw new ProError("Only the boss can set plan prices.");
+    const { tier, interval, price } = parseInput(planPriceSchema, input);
+    await setPlanPrice(tier, interval, price);
+    revalidatePath("/dashboard/studios");
   });
 }
 

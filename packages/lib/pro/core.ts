@@ -29,8 +29,44 @@ export const PAGE_TEMPLATES = [
 
 export type PageTemplate = (typeof PAGE_TEMPLATES)[number]["id"];
 
-/** A business's Pro as it stands. */
+/** The three business plans, each a step up (migration 20270215100000). */
+export const PLAN_TIERS = ["free", "basic", "pro"] as const;
+export type Tier = (typeof PLAN_TIERS)[number];
+
+/** How a paid plan is billed: a month, or a year at a lower per-month rate. */
+export type PlanInterval = "monthly" | "annual";
+
+const TIER_RANK: Record<Tier, number> = { free: 0, basic: 1, pro: 2 };
+
+/** Whether `tier` is `min` or higher (pro ≥ basic ≥ free). */
+export const atLeast = (tier: Tier, min: Tier) => TIER_RANK[tier] >= TIER_RANK[min];
+
+/** Space each tier gets (GB), on top of any bought — mirrors tenant_space_bytes. */
+export const TIER_SPACE_GB: Record<Tier, number> = { free: 2, basic: 10, pro: 50 };
+
+/**
+ * The tier a business actually gets right now: the beta flag grants Pro-level
+ * access as an early-access override; otherwise the paid tier while the plan is
+ * live, falling back to Free once it ends. The single source of truth for
+ * every feature gate.
+ */
+export function effectiveTier(s: Pick<ProStatus, "plan" | "until">, opts?: { beta?: boolean }, now = new Date()): Tier {
+  if (opts?.beta) return "pro";
+  return !!s.until && new Date(s.until) > now ? s.plan : "free";
+}
+
+/** Each paid tier's features, for the pricing page (cumulative: Pro includes Basic). */
+export const TIER_FEATURES: Record<Exclude<Tier, "free">, string[]> = {
+  basic: ["Business documents — invoices & quotations", "AI chat bot for simple questions about your business", "10 GB of space"],
+  pro: ["Social media management", "Ads management & ad designs", "Every page look", "Teams", "Agentic AI — your business manager", "Your own domain", "50 GB of space"],
+};
+
+/** A business's plan as it stands. */
 export interface ProStatus {
+  /** The tier it chose; the one it gets only while `until` is in the future (see effectiveTier). */
+  plan: Tier;
+  /** How the current plan is billed, or null when Free. */
+  interval: PlanInterval | null;
   /** Pro until then (ISO); null if it never had it. */
   until: string | null;
   /** The free trial's end, to tell a trial from a paid month. */
@@ -100,7 +136,23 @@ export const buyProSchema = z.object({
   autoRenew: z.boolean(),
 });
 
+/** Buying a plan: which tier and interval, the price the buyer saw, and whether to auto-renew. */
+export const buyPlanSchema = z.object({
+  tier: z.enum(["basic", "pro"], "Choose a plan."),
+  interval: z.enum(["monthly", "annual"], "Choose monthly or yearly."),
+  amount: z.number().int().positive(),
+  autoRenew: z.boolean(),
+});
+
+
 export const proPriceSchema = z.number("Enter the price.").int("Enter a whole number of shillings.").positive("Enter the price.").max(10_000_000, "That's too much.").nullable();
+
+/** The boss sets one tier+interval's price; null takes it off sale. */
+export const planPriceSchema = z.object({
+  tier: z.enum(["basic", "pro"]),
+  interval: z.enum(["monthly", "annual"]),
+  price: proPriceSchema,
+});
 
 /** The public pricing page's words, set by the boss (the price is apart: pro_pricing). */
 export const proPageSchema = z.object({

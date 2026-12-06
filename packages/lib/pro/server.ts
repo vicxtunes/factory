@@ -8,7 +8,7 @@ import { createAdminClient } from "@repo/lib/supabase/admin";
 import { notifyActor } from "@repo/lib/push/send";
 import { clientPath, clientUrl } from "@repo/lib/client-portal/paths";
 
-import { onTrial, ProError, proPageSchema, templateSchema, type PageTemplate, type ProPage, type ProStatus } from "./core";
+import { onTrial, PLAN_TIERS, ProError, proPageSchema, templateSchema, type PageTemplate, type PlanInterval, type ProPage, type ProStatus, type Tier } from "./core";
 
 const db = () => createAdminClient();
 const PAGE = "/studio/pro";
@@ -23,6 +23,8 @@ function fail(what: string, error: { message: string }): never {
 }
 
 interface Row {
+  plan: Tier;
+  plan_interval: PlanInterval | null;
   pro_until: string | null;
   pro_trial_until: string | null;
   pro_auto_renew: boolean;
@@ -31,9 +33,11 @@ interface Row {
   custom_domain_status: "asked" | "live" | null;
 }
 
-
+const PLAN_COLUMNS = "plan, plan_interval, pro_until, pro_trial_until, pro_auto_renew, page_template, custom_domain, custom_domain_status";
 
 const toStatus = (r: Row): ProStatus => ({
+  plan: PLAN_TIERS.includes(r.plan) ? r.plan : "free",
+  interval: r.plan_interval,
   until: r.pro_until,
   trialUntil: r.pro_trial_until,
   autoRenew: r.pro_auto_renew,
@@ -43,7 +47,7 @@ const toStatus = (r: Row): ProStatus => ({
 });
 
 export async function proStatus(tenantId: string): Promise<ProStatus> {
-  const { data, error } = await db().from("tenants").select("pro_until, pro_trial_until, pro_auto_renew, page_template, custom_domain, custom_domain_status").eq("id", tenantId).single<Row>();
+  const { data, error } = await db().from("tenants").select(PLAN_COLUMNS).eq("id", tenantId).single<Row>();
   if (error) fail("read Pro", error);
   return toStatus(data);
 }
@@ -58,6 +62,38 @@ export async function proPrice(): Promise<number | null> {
 export async function setProPrice(price: number | null): Promise<void> {
   const { error } = await db().rpc("pro_price_set", { p_price: price });
   if (error) fail("save Pro's price", error);
+}
+
+/** Each paid tier's per-month price, by interval (null: that one isn't on sale). */
+export type PlanPrices = Record<Exclude<Tier, "free">, Record<PlanInterval, number | null>>;
+
+export async function planPrices(): Promise<PlanPrices> {
+  const { data, error } = await db().from("plan_pricing").select("tier, interval, price").returns<{ tier: Exclude<Tier, "free">; interval: PlanInterval; price: number | string }[]>();
+  if (error) fail("read plan prices", error);
+  const out: PlanPrices = { basic: { monthly: null, annual: null }, pro: { monthly: null, annual: null } };
+  for (const r of data ?? []) if (out[r.tier]) out[r.tier][r.interval] = Number(r.price);
+  return out;
+}
+
+export async function setPlanPrice(tier: Exclude<Tier, "free">, interval: PlanInterval, price: number | null): Promise<void> {
+  const { error } = await db().rpc("plan_price_set", { p_tier: tier, p_interval: interval, p_price: price });
+  if (error) fail("save the plan price", error);
+}
+
+/** Buy or renew a plan from the owner's Aming card, at the price the buyer saw. Returns the new end. */
+export async function buyPlan(tenantId: string, tier: Exclude<Tier, "free">, interval: PlanInterval, amount: number, opts: { auto: boolean; renew: boolean; actorId: string; actorName: string }): Promise<string> {
+  const { data, error } = await db().rpc("plan_buy", {
+    p_tenant: tenantId,
+    p_tier: tier,
+    p_interval: interval,
+    p_amount: amount,
+    p_renew: opts.renew,
+    p_auto: opts.auto,
+    p_actor_id: opts.actorId,
+    p_actor_name: opts.actorName,
+  });
+  if (error) fail("pay for the plan", error);
+  return data as string;
 }
 
 // ---- Own domain (Pro) ----
