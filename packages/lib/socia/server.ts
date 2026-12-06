@@ -30,6 +30,7 @@ import {
   type PostStatus,
   type SociaClient,
   type SociaPost,
+  type MusicTrack,
 } from "./core";
 
 const db = () => createAdminClient();
@@ -183,6 +184,12 @@ export async function disconnectAccount(accountId: string): Promise<void> {
   await z.disconnectAccount(accountId);
 }
 
+/** Trending TikTok sounds for one of our clients' TikTok pages. */
+export async function musicTracks(accountId: string): Promise<MusicTrack[]> {
+  await clientOfAccount(accountId); // guards: must belong to a Socia client
+  return z.tiktokTracks(accountId);
+}
+
 // ---- Media (photos & videos for posts) ----
 
 // Reuses the public social-media bucket so Zernio can fetch the files.
@@ -264,6 +271,17 @@ async function targetsFor(clientId: string, accountIds: string[]) {
 
 const zMedia = (media: PostInput["media"]): ZMedia[] => media.map((m) => ({ url: m.url, type: m.type }));
 
+// Music is a TikTok sound, so it rides only on TikTok targets.
+const zTargets = (
+  targets: { accountId: string; platform: string }[],
+  music: PostInput["music"],
+) =>
+  targets.map((t) => ({
+    accountId: t.accountId,
+    platform: t.platform,
+    music: t.platform === "tiktok" ? music : null,
+  }));
+
 export async function createPost(input: PostInput, createdByName: string): Promise<SociaPost> {
   const targets = await targetsFor(input.clientId, input.accountIds);
   // A draft may be incomplete; only a post that actually goes out must pass the rules.
@@ -277,6 +295,7 @@ export async function createPost(input: PostInput, createdByName: string): Promi
     caption: input.caption,
     media: input.media,
     accounts: targets,
+    music: input.music,
     created_by_name: createdByName,
     scheduled_at: input.when === "schedule" ? input.scheduledAt : null,
     status: "draft",
@@ -292,7 +311,7 @@ export async function createPost(input: PostInput, createdByName: string): Promi
       profileId,
       caption: input.caption,
       media: zMedia(input.media),
-      targets: targets.map((t) => ({ accountId: t.accountId, platform: t.platform })),
+      targets: zTargets(targets, input.music),
       scheduledAt: input.when === "schedule" ? input.scheduledAt : null,
       ourId,
     });
@@ -340,6 +359,7 @@ export async function updatePost(id: string, input: PostInput): Promise<SociaPos
     caption: input.caption,
     media: input.media,
     accounts: targets,
+    music: input.music,
     scheduled_at: input.when === "schedule" ? input.scheduledAt : null,
     updated_at: new Date().toISOString(),
   };
@@ -355,7 +375,7 @@ export async function updatePost(id: string, input: PostInput): Promise<SociaPos
       profileId,
       caption: input.caption,
       media: zMedia(input.media),
-      targets: targets.map((t) => ({ accountId: t.accountId, platform: t.platform })),
+      targets: zTargets(targets, input.music),
       scheduledAt: input.when === "schedule" ? input.scheduledAt : null,
       ourId: id,
     };

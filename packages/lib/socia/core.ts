@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import { AppError } from "@repo/lib/kernel/core";
-import { platformOf, platformSchema, problemFor, type PostMedia as SocialMedia } from "@repo/lib/social/core";
+import { platformOf, platformSchema, problemFor, type PostMedia as SocialMedia, type PostMusic, type MusicTrack } from "@repo/lib/social/core";
 
 /** A plain, caller-facing problem (bad input, platform limit). → HTTP 400. */
 export class SociaError extends AppError {}
@@ -165,6 +165,8 @@ export interface SociaPost {
   caption: string;
   accountIds: string[];
   media: PostMedia[];
+  /** The post's sound on TikTok pages (null = none). */
+  music: PostMusic | null;
   status: PostStatus;
   scheduledAt: string | null;
   postedAt: string | null;
@@ -177,7 +179,7 @@ export interface SociaPost {
 }
 
 export const POST_COLUMNS =
-  "id, client_id, caption, media, accounts, status, scheduled_at, posted_at, created_by_name, error, results, created_at";
+  "id, client_id, caption, media, accounts, music, status, scheduled_at, posted_at, created_by_name, error, results, created_at";
 
 interface PostRow {
   id: string;
@@ -185,6 +187,7 @@ interface PostRow {
   caption: string;
   media: PostMedia[];
   accounts: { accountId: string; platform: string; name: string }[];
+  music: PostMusic | null;
   status: PostStatus;
   scheduled_at: string | null;
   posted_at: string | null;
@@ -200,6 +203,7 @@ export const postOf = (r: PostRow): SociaPost => ({
   caption: r.caption,
   accountIds: (r.accounts ?? []).map((a) => a.accountId),
   media: r.media ?? [],
+  music: r.music ?? null,
   status: r.status,
   scheduledAt: r.scheduled_at,
   postedAt: r.posted_at,
@@ -227,6 +231,21 @@ export const postInputSchema = z
       .default([]),
     when: z.enum(["now", "schedule", "draft"]),
     scheduledAt: z.string().datetime({ offset: true }).nullable().default(null),
+    // TikTok sound for the post (applied to TikTok targets only).
+    music: z
+      .union([
+        z.object({ kind: z.literal("auto") }),
+        z.object({ kind: z.literal("app") }),
+        z.object({
+          kind: z.literal("track"),
+          id: z.string().min(1),
+          name: z.string().default(""),
+          artist: z.string().default(""),
+          cover: z.string().nullable().default(null),
+        }),
+      ])
+      .nullable()
+      .default(null),
   })
   .refine((v) => v.when !== "schedule" || !!v.scheduledAt, {
     message: "Pick a time to schedule the post.",
@@ -254,3 +273,4 @@ export function postProblem(platforms: string[], caption: string, media: PostMed
 }
 
 export { platformOf, platformSchema };
+export type { PostMusic, MusicTrack };
