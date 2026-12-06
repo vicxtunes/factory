@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { PAGE_TEMPLATES } from "@repo/lib/pro/core";
 import { PricingPlans } from "@repo/ui/pro/PricingPlans";
-import { planPrices, proPage } from "@repo/lib/pro/server";
+import { planPrices, proPage, usdRate } from "@repo/lib/pro/server";
 import { SUPPORT_PHONE_INTL } from "@repo/lib/support/constants";
 
 export const metadata: Metadata = { title: "Pricing", description: "Aming's Free plan shows your business online. Basic adds your management workspace; Pro adds social media, ads, teams and more." };
@@ -19,7 +19,7 @@ const START = "/?signin=new";
  */
 export default async function PricingPage() {
   await connection();
-  const [page, prices] = await Promise.all([proPage(), planPrices()]);
+  const [page, prices, rate] = await Promise.all([proPage(), planPrices(), usdRate()]);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -46,7 +46,7 @@ export default async function PricingPage() {
           {page.blurb ? <p className="mt-4 text-lg text-muted text-pretty">{page.blurb}</p> : null}
         </div>
 
-        <PricingPlans prices={prices} />
+        <PricingPlans prices={prices} rate={rate} />
 
         <section className="mt-16">
           <h2 className="text-center text-2xl font-semibold tracking-tight">The page looks</h2>
