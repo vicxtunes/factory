@@ -19,8 +19,6 @@ import webpush from "web-push";
 import { CHAT_LIMITS, isAllowedAttachmentType, sanitizeWaveform } from "@repo/lib/chat/policy";
 import type { AttachmentKind, ChatAttachment, ChatMessage, UploadedAttachment } from "@repo/lib/chat/types";
 import { isBeta } from "@repo/lib/beta/server";
-import { isPro } from "@repo/lib/pro/core";
-import { proStatus } from "@repo/lib/pro/server";
 import { photos } from "@repo/lib/photos/server";
 import { notifyActor } from "@repo/lib/push/send";
 import { ensureVapidConfigured } from "@repo/lib/push/vapid";
@@ -50,8 +48,8 @@ const db = () => createAdminClient();
 
 /** Whether this business has Messages: Pro, and (while it's beta-only) in the beta cohort. */
 export async function messagesOn(tenantId: string): Promise<boolean> {
-  if (!(await isBeta(tenantId))) return false;
-  return isPro(await proStatus(tenantId));
+  // Beta businesses are on Pro for as long as they're in the beta (owner, 2026-12-07), so beta alone turns it on.
+  return isBeta(tenantId);
 }
 
 async function mustBePro(studio: Studio) {

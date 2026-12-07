@@ -106,9 +106,8 @@ export async function managedBusinesses(): Promise<ManagedBusiness[]> {
 /** One managed business's leads and ads, for the team to work on. */
 export async function managedDetail(tenantId: unknown): Promise<{ studio: Studio; leads: LeadRow[]; ads: StudioAd[]; pro: boolean }> {
   const studio = await managed(tenantId);
-  const { proStatus } = await import("@repo/lib/pro/server");
-  const { isPro } = await import("@repo/lib/pro/core");
-  const [leads, ads, pro] = await Promise.all([listLeads(asTeam(studio, studio.id)), listAds(studio), proStatus(studio.id).then(isPro)]);
+  const { isBeta } = await import("@repo/lib/beta/server");
+  const [leads, ads, pro] = await Promise.all([listLeads(asTeam(studio, studio.id)), listAds(studio), isBeta(studio.id)]);
   return { studio, leads, ads, pro };
 }
 
@@ -160,15 +159,14 @@ export async function managedAdSetup(tenantId: unknown): Promise<ManagedAdSetup>
   const studio = await managed(tenantId);
   const { offerings } = await import("@repo/lib/offerings/server");
   const { amingCardBalance } = await import("@repo/lib/wallet/studio");
-  const { proStatus } = await import("@repo/lib/pro/server");
-  const { isPro } = await import("@repo/lib/pro/core");
+  const { isBeta } = await import("@repo/lib/beta/server");
   const [s, albums, cats, on, balance, pro] = await Promise.all([
     adsSettings(),
     adPhotos(studio),
     offerings.showroom(studioScope(studio), "service"),
     adsOn(studio.id),
     studio.ownerClientId ? amingCardBalance(studio.ownerClientId) : Promise.resolve(null),
-    proStatus(studio.id).then(isPro),
+    isBeta(studio.id),
   ]);
   return {
     albums,

@@ -36,8 +36,8 @@ export async function saveSocialSettings(s: SocialSettings): Promise<void> {
 
 /** Whether this business has Social Media: Pro, and (while it's beta-only) in the beta cohort. */
 export async function socialOn(tenantId: string): Promise<boolean> {
-  if (!(await isBeta(tenantId))) return false;
-  return isPro(await proStatus(tenantId));
+  // Beta businesses are on Pro for as long as they're in the beta (owner, 2026-12-07), so beta alone turns it on.
+  return isBeta(tenantId);
 }
 
 export async function requirePro(tenantId: string): Promise<void> {
