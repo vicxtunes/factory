@@ -5,7 +5,8 @@ import { useState, useTransition } from "react";
 
 import { BottomSheet } from "@repo/ui/BottomSheet";
 import { Button } from "@repo/ui/Button";
-import { changeProAutoRenew, payForPro } from "@repo/lib/pro/actions";
+import { changeProAutoRenew, payForPro, tryPro } from "@repo/lib/pro/actions";
+import { toast } from "@repo/ui/Toaster";
 import { BUSINESS_DAILY, VISITOR_DAILY } from "@repo/lib/business-chat/core";
 import type { ChatUsage } from "@repo/lib/business-chat/server";
 import { FREE_SPACE_GB, isPro, onTrial, PRO_SPACE_GB, type ProStatus } from "@repo/lib/pro/core";
@@ -26,6 +27,8 @@ export function ProPanel({ status, price, balance, chat }: { status: ProStatus; 
   const [pending, start] = useTransition();
   const pro = isPro(status);
   const trial = onTrial(status);
+  // Never had Pro: the 14-day trial is theirs to start.
+  const canTry = !status.until && !status.trialUntil;
 
   const headline = pro ? (trial ? `Free Pro trial until ${day(status.until!)}` : `Pro until ${day(status.until!)}`) : status.until ? `Pro ended ${day(status.until)}` : "You don't have Pro";
   const sub = pro
@@ -62,8 +65,21 @@ export function ProPanel({ status, price, balance, chat }: { status: ProStatus; 
         ))}
       </ul>
       <div className="mt-4 flex flex-wrap items-center gap-3">
+        {canTry ? (
+          <Button
+            type="button"
+            loading={pending}
+            onClick={() =>
+              start(async () => {
+                if (toast.result(await tryPro(), "Your 14 days of Pro have started.")) router.refresh();
+              })
+            }
+          >
+            Try Pro free for 14 days
+          </Button>
+        ) : null}
         {price ? (
-          <Button type="button" onClick={() => setOpen(true)}>
+          <Button type="button" variant={canTry ? "secondary" : "primary"} onClick={() => setOpen(true)}>
             {pro && !trial ? "Pay for another month" : "Get Pro"}
           </Button>
         ) : (

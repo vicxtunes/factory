@@ -152,6 +152,21 @@ export async function setAutoRenew(tenantId: string, on: boolean): Promise<void>
   if (error) fail("change renewing", error);
 }
 
+/** The 14-day free trial, started by the owner: once, and only if it never had Pro. */
+export async function startTrial(tenantId: string): Promise<string> {
+  const until = new Date(Date.now() + 14 * 864e5).toISOString();
+  const { data, error } = await db()
+    .from("tenants")
+    .update({ pro_until: until, pro_trial_until: until })
+    .eq("id", tenantId)
+    .is("pro_until", null)
+    .is("pro_trial_until", null)
+    .select("id");
+  if (error) fail("start the trial", error);
+  if (!data?.length) throw new ProError("You've already had Pro, so the free trial isn't open to you.");
+  return until;
+}
+
 export async function setPageTemplate(tenantId: string, template: PageTemplate): Promise<void> {
   const { error } = await db().from("tenants").update({ page_template: template }).eq("id", tenantId);
   if (error) fail("change the page's look", error);
