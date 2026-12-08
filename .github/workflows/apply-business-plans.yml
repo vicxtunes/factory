@@ -1,0 +1,41 @@
+name: Apply business plans (one-off)
+
+# Applies supabase/APPLY_LIVE_business_plans.sql to the production database via
+# the Supabase Management API, using the SUPABASE_ACCESS_TOKEN repo secret.
+# The SQL is additive and idempotent. Triggered by pushing this branch.
+
+on:
+  push:
+    branches: [apply-business-plans-live]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply SQL via Supabase Management API
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: efefpzzuzblroydxamjq
+        run: |
+          set -euo pipefail
+          test -n "$TOKEN" || { echo "SUPABASE_ACCESS_TOKEN is empty"; exit 1; }
+          jq -Rs '{query: .}' supabase/APPLY_LIVE_business_plans.sql > body.json
+          echo "Applying business-plans SQL to project $REF ..."
+          http=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+            "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @body.json)
+          echo "HTTP $http"
+          echo "--- response ---"; cat resp.json; echo
+          test "$http" = "200" -o "$http" = "201"
+          echo "--- tier spread after apply ---"
+          jq -Rs '{query: "select plan, count(*) from tenants where status = '"'"'active'"'"' group by plan order by plan;"}' <<< "" > q.json
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data @q.json
