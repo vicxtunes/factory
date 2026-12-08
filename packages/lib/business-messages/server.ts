@@ -18,7 +18,7 @@ import webpush from "web-push";
 
 import { CHAT_LIMITS, isAllowedAttachmentType, sanitizeWaveform } from "@repo/lib/chat/policy";
 import type { AttachmentKind, ChatAttachment, ChatMessage, UploadedAttachment } from "@repo/lib/chat/types";
-import { isBeta } from "@repo/lib/beta/server";
+import { tierOf } from "@repo/lib/pro/server";
 import { photos } from "@repo/lib/photos/server";
 import { notifyActor } from "@repo/lib/push/send";
 import { ensureVapidConfigured } from "@repo/lib/push/vapid";
@@ -46,10 +46,9 @@ const db = () => createAdminClient();
 
 // ── Who's asking ──────────────────────────────────────────────────────────
 
-/** Whether this business has Messages: Pro, and (while it's beta-only) in the beta cohort. */
+/** Whether this business has Messages: a Pro business (part of social media management; the beta flag grants Pro-level access). */
 export async function messagesOn(tenantId: string): Promise<boolean> {
-  // Beta businesses are on Pro for as long as they're in the beta (owner, 2026-12-07), so beta alone turns it on.
-  return isBeta(tenantId);
+  return (await tierOf(tenantId)) === "pro";
 }
 
 async function mustBePro(studio: Studio) {

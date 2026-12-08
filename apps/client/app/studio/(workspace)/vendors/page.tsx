@@ -4,6 +4,8 @@ import { RowsSkeleton } from "@repo/ui/skeletons/blocks";
 import { Loading } from "@repo/ui/skeletons/Loading";
 import { HIRE_CARD_BUTTON, HireCard } from "@repo/ui/vendors/HireCard";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import { cardLine, VENDOR_CATEGORIES, vendorCategory, vendorSearchSchema } from "@repo/lib/vendors/core";
 import { vendors } from "@repo/lib/vendors/server";
@@ -17,7 +19,9 @@ const CHIPS = VENDOR_CATEGORIES.slice(0, 5);
 // what they do; each a card (packages/ui/vendors/HireCard.tsx) to see their
 // work or hire them.
 export default async function StudioVendorsPage({ searchParams }: { searchParams: Promise<{ q?: string; category?: string }> }) {
-  const { access } = await requireStudio("projects");
+  const { scope, access } = await requireStudio("projects");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const parsed = vendorSearchSchema.safeParse({ query: (await searchParams).q, category: (await searchParams).category });
   const { query, category } = parsed.success ? parsed.data : { query: "", category: null };
   const chip = (id: string | null) => {

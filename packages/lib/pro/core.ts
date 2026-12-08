@@ -29,8 +29,53 @@ export const PAGE_TEMPLATES = [
 
 export type PageTemplate = (typeof PAGE_TEMPLATES)[number]["id"];
 
-/** A business's Pro as it stands. */
+/** The three business plans, each a step up (migration 20270215100000). */
+export const PLAN_TIERS = ["free", "basic", "pro"] as const;
+export type Tier = (typeof PLAN_TIERS)[number];
+
+/** How a paid plan is billed: a month, or a year at a lower per-month rate. */
+export type PlanInterval = "monthly" | "annual";
+
+const TIER_RANK: Record<Tier, number> = { free: 0, basic: 1, pro: 2 };
+
+/** Whether `tier` is `min` or higher (pro ≥ basic ≥ free). */
+export const atLeast = (tier: Tier, min: Tier) => TIER_RANK[tier] >= TIER_RANK[min];
+
+/** Space each tier gets (GB), on top of any bought — mirrors tenant_space_bytes. */
+export const TIER_SPACE_GB: Record<Tier, number> = { free: 2, basic: 10, pro: 50 };
+
+/**
+ * The tier a business actually gets right now: the beta flag grants Pro-level
+ * access as an early-access override; otherwise the paid tier while the plan is
+ * live, falling back to Free once it ends. The single source of truth for
+ * every feature gate.
+ */
+export function effectiveTier(s: Pick<ProStatus, "plan" | "until">, opts?: { beta?: boolean }, now = new Date()): Tier {
+  if (opts?.beta) return "pro";
+  return !!s.until && new Date(s.until) > now ? s.plan : "free";
+}
+
+/** What Free gives, for the pricing page (Classic page + catalog; no management workspace). */
+export const FREE_FEATURES: string[] = ["Your public page in the Classic look", "Packages & services, and Aming products", "Your public links and social-media links", "2 GB of space"];
+
+/** Each paid tier's features, for the pricing page (cumulative: Pro includes Basic). */
+export const TIER_FEATURES: Record<Exclude<Tier, "free">, string[]> = {
+  basic: ["Studio Management — clients, bookings, projects, tasks, accounting", "Business documents — invoices & quotations", "AI chat bot for simple questions about your business", "10 GB of space"],
+  pro: ["Social media management", "Ads management & ad designs", "Every page look", "Teams", "Agentic AI — your business manager", "Your own domain", "50 GB of space"],
+};
+
+/** What a plan costs to buy at `perMonth` for an interval: a month, or a year upfront (×12). Mirrors plan_buy. */
+export const planTotal = (perMonth: number, interval: PlanInterval): number => (interval === "annual" ? perMonth * 12 : perMonth);
+
+/** Each paid tier's per-month price, by interval (null: that tier+interval isn't on sale). */
+export type PlanPrices = Record<Exclude<Tier, "free">, Record<PlanInterval, number | null>>;
+
+/** A business's plan as it stands. */
 export interface ProStatus {
+  /** The tier it chose; the one it gets only while `until` is in the future (see effectiveTier). */
+  plan: Tier;
+  /** How the current plan is billed, or null when Free. */
+  interval: PlanInterval | null;
   /** Pro until then (ISO); null if it never had it. */
   until: string | null;
   /** The free trial's end, to tell a trial from a paid month. */
@@ -52,12 +97,12 @@ export const onTrial = (s: Pick<ProStatus, "until" | "trialUntil">, now = new Da
 
 export const templateOf = (id: string) => PAGE_TEMPLATES.find((t) => t.id === id) ?? PAGE_TEMPLATES[0];
 
-/** Whether the business may show this look now: free looks always, a Pro look with Pro (nothing is sold on its own: owner, 2026-11-22). */
-export const mayUse = (s: Pick<ProStatus, "until">, template: PageTemplate, now = new Date()) => !templateOf(template).pro || isPro(s, now);
+/** Whether a business on this tier may show this look: free looks always, a Pro look only on Pro (every look is Pro's). */
+export const mayUse = (tier: Tier, template: PageTemplate) => !templateOf(template).pro || tier === "pro";
 
-/** The look the public page shows: the chosen one, or Classic once it may no longer use it. */
-export function shownTemplate(s: Pick<ProStatus, "until" | "template">, now = new Date()): PageTemplate {
-  return mayUse(s, s.template, now) ? s.template : "classic";
+/** The look the public page shows: the chosen one, or Classic once the tier may no longer use it. */
+export function shownTemplate(tier: Tier, template: PageTemplate): PageTemplate {
+  return mayUse(tier, template) ? template : "classic";
 }
 
 /** Space a free business has, and with Pro (supabase/migrations/20270124100000_pro_offer.sql). */
@@ -95,12 +140,23 @@ export const domainSchema = z
 
 export const templateSchema = z.enum(PAGE_TEMPLATES.map((t) => t.id) as [PageTemplate, ...PageTemplate[]], "That look doesn't exist.");
 
-export const buyProSchema = z.object({
+/** Buying a plan: which tier and interval, the price the buyer saw, and whether to auto-renew. */
+export const buyPlanSchema = z.object({
+  tier: z.enum(["basic", "pro"], "Choose a plan."),
+  interval: z.enum(["monthly", "annual"], "Choose monthly or yearly."),
   amount: z.number().int().positive(),
   autoRenew: z.boolean(),
 });
 
+
 export const proPriceSchema = z.number("Enter the price.").int("Enter a whole number of shillings.").positive("Enter the price.").max(10_000_000, "That's too much.").nullable();
+
+/** The boss sets one tier+interval's price; null takes it off sale. */
+export const planPriceSchema = z.object({
+  tier: z.enum(["basic", "pro"]),
+  interval: z.enum(["monthly", "annual"]),
+  price: proPriceSchema,
+});
 
 /** The public pricing page's words, set by the boss (the price is apart: pro_pricing). */
 export const proPageSchema = z.object({

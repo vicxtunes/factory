@@ -27,17 +27,20 @@ export function PayMonthSheet({
   pay,
   doneText,
   onClose,
+  period = "month",
 }: {
   /** "One month of Pro", "One month of the Showcase look". */
   what: string;
   price: number;
   balance: number;
-  /** When the current month ends, if one is running: the new one starts then. */
+  /** When the current plan ends, if one is running: the new one starts then. */
   from: string | null;
   pay: (renew: boolean) => Promise<Result<string>>;
   /** Said once paid, with the new end. */
   doneText: (until: string) => string;
   onClose: () => void;
+  /** The billing period word, for an annual plan: "year". Defaults to "month". */
+  period?: string;
 }) {
   const router = useRouter();
   const [method, setMethod] = useState<"card" | MobileNetwork>("card");
@@ -72,12 +75,12 @@ export function PayMonthSheet({
     <div className="space-y-4">
       <p className="text-sm text-muted">
         {what} for <strong className="text-foreground">{ugx(price)}</strong>
-        {from ? `, starting when the current month ends (${day(from)})` : ", starting now"}.
+        {from ? `, starting when the current plan ends (${day(from)})` : ", starting now"}.
       </p>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-0.5" checked={renew} onChange={(e) => setRenew(e.target.checked)} />
         <span>
-          Renew by itself each month from my Aming card
+          Renew by itself each {period} from my Aming card
           <span className="block text-xs text-muted">We remind you 3 days before. Turn it off any time.</span>
         </span>
       </label>

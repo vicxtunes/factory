@@ -5,87 +5,100 @@ import { useState, useTransition } from "react";
 
 import { BottomSheet } from "@repo/ui/BottomSheet";
 import { Button } from "@repo/ui/Button";
-import { changeProAutoRenew, payForPro, tryPro } from "@repo/lib/pro/actions";
-import { toast } from "@repo/ui/Toaster";
+import { changeProAutoRenew, payForPlan } from "@repo/lib/pro/actions";
 import { BUSINESS_DAILY, VISITOR_DAILY } from "@repo/lib/business-chat/core";
 import type { ChatUsage } from "@repo/lib/business-chat/server";
-import { FREE_SPACE_GB, isPro, onTrial, PRO_SPACE_GB, type ProStatus } from "@repo/lib/pro/core";
+import { atLeast, onTrial, planTotal, TIER_FEATURES, type PlanInterval, type PlanPrices, type ProStatus, type Tier } from "@repo/lib/pro/core";
 
 import { DomainBox } from "./DomainBox";
 import { day, PayMonthSheet, ugx } from "./PayMonthSheet";
 
-/** What Pro gives (owner, 2026-11-22), shown on the panel. */
-const PRO_GIVES = [`${PRO_SPACE_GB} GB of space (${FREE_SPACE_GB} GB without Pro)`, "Every page look", "Your page on your own domain", "A chat on your page that answers your clients", "A Share button on your announcements", "Post and schedule to Facebook, Instagram, TikTok and more, with Alexis writing captions and replies", "New Pro features as they come"];
+const LABEL: Record<Tier, string> = { free: "Free", basic: "Basic", pro: "Pro" };
+const PAID: Exclude<Tier, "free">[] = ["basic", "pro"];
 
 /**
- * The owner's Pro: where it stands (trial, on until, ended), what it gives,
- * paying for a month, whether it renews by itself, and their own domain.
+ * The owner's plan chooser: where the business stands (Free, Basic, Pro,
+ * trial or ended), the two paid plans billed monthly or yearly, paying for
+ * one from the Aming card, whether it renews by itself, and (on Pro) the
+ * own domain and the page chat's allowance.
  */
-export function ProPanel({ status, price, balance, chat }: { status: ProStatus; price: number | null; balance: number; chat: ChatUsage | null }) {
+export function ProPanel({ status, tier, prices, balance, chat }: { status: ProStatus; tier: Tier; prices: PlanPrices; balance: number; chat: ChatUsage | null }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [interval, setInterval] = useState<PlanInterval>(status.interval ?? "monthly");
+  const [buying, setBuying] = useState<Exclude<Tier, "free"> | null>(null);
   const [pending, start] = useTransition();
-  const pro = isPro(status);
   const trial = onTrial(status);
-  // Never had Pro: the 14-day trial is theirs to start.
-  const canTry = !status.until && !status.trialUntil;
+  const active = !!status.until && new Date(status.until) > new Date();
 
-  const headline = pro ? (trial ? `Free Pro trial until ${day(status.until!)}` : `Pro until ${day(status.until!)}`) : status.until ? `Pro ended ${day(status.until)}` : "You don't have Pro";
-  const sub = pro
-    ? trial
-      ? "Everything in Pro is yours to try. When the trial ends, Pro looks go back to Classic and your space to 2 GB unless you pay for Pro."
-      : status.autoRenew
-        ? `It renews by itself on ${day(status.until!)}${price ? ` for ${ugx(price)}` : ""} from your Aming card.`
+  const headline = trial
+    ? `Free Pro trial until ${day(status.until!)}`
+    : active
+      ? `${LABEL[tier]} until ${day(status.until!)}`
+      : tier !== "free"
+        ? `${LABEL[tier]} access`
+        : status.until
+          ? `Your plan ended ${day(status.until)}`
+          : "You're on the Free plan";
+  const sub = trial
+    ? "Everything in Pro is yours to try. When the trial ends, your business goes back to Free unless you pick a plan."
+    : active
+      ? status.autoRenew
+        ? `It renews by itself on ${day(status.until!)} from your Aming card.`
         : "It doesn't renew by itself: pay again before it ends to keep it."
-    : `Your page shows the Classic look and you have ${FREE_SPACE_GB} GB of space.`;
+      : "Free gives your public page, packages and products. Pick a plan to open your management workspace and more.";
 
   return (
-    <section className={`rounded-2xl border p-5 ${pro ? "border-brand-300 bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10" : "border-border bg-surface"}`}>
+    <section className="rounded-2xl border border-border bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">Aming Pro</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">Your plan</p>
           <h2 className="mt-1 text-lg font-semibold">{headline}</h2>
           <p className="mt-1 max-w-prose text-sm text-muted">{sub}</p>
         </div>
-        {price ? (
-          <div className="text-right">
-            <p className="text-2xl font-semibold tnum">{ugx(price)}</p>
-            <p className="text-xs text-muted">a month</p>
-          </div>
-        ) : null}
+        <IntervalToggle value={interval} onChange={setInterval} />
       </div>
-      <ul className="mt-4 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-        {PRO_GIVES.map((g) => (
-          <li key={g} className="flex gap-2">
-            <span aria-hidden className="text-brand-500">
-              ✓
-            </span>
-            {g}
-          </li>
-        ))}
-      </ul>
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        {PAID.map((t) => {
+          const perMonth = prices[t][interval];
+          const onThis = active && tier === t;
+          return (
+            <div key={t} className={`flex flex-col rounded-2xl border p-4 ${t === "pro" ? "border-brand-300 bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10" : "border-border"}`}>
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold">{LABEL[t]}</h3>
+                {onThis ? <span className="rounded-full bg-brand-500 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-white">Your plan</span> : null}
+              </div>
+              <p className="mt-2">
+                {perMonth ? (
+                  <>
+                    <span className="text-2xl font-semibold tnum">{ugx(perMonth)}</span>
+                    <span className="ml-1 text-sm text-muted">a month</span>
+                    {interval === "annual" ? <span className="block text-xs text-muted">Billed yearly — {ugx(planTotal(perMonth, "annual"))}</span> : null}
+                  </>
+                ) : (
+                  <span className="text-sm text-muted">Not on sale yet</span>
+                )}
+              </p>
+              <ul className="mt-3 flex-1 space-y-1.5 text-sm">
+                {TIER_FEATURES[t].map((f) => (
+                  <li key={f} className="flex gap-2">
+                    <span aria-hidden className="text-brand-500">✓</span>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              {perMonth ? (
+                <Button type="button" variant={t === "pro" ? "primary" : "secondary"} className="mt-4" onClick={() => setBuying(t)}>
+                  {onThis ? `Renew ${LABEL[t]}` : `Get ${LABEL[t]}`}
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {canTry ? (
-          <Button
-            type="button"
-            loading={pending}
-            onClick={() =>
-              start(async () => {
-                if (toast.result(await tryPro(), "Your 14 days of Pro have started.")) router.refresh();
-              })
-            }
-          >
-            Try Pro free for 14 days
-          </Button>
-        ) : null}
-        {price ? (
-          <Button type="button" variant={canTry ? "secondary" : "primary"} onClick={() => setOpen(true)}>
-            {pro && !trial ? "Pay for another month" : "Get Pro"}
-          </Button>
-        ) : (
-          <p className="text-sm text-muted">Pro isn&apos;t on sale yet. Ask Aming.</p>
-        )}
-        {pro && !trial ? (
+        {active && !trial ? (
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -98,31 +111,57 @@ export function ProPanel({ status, price, balance, chat }: { status: ProStatus; 
                 })
               }
             />
-            Renew by itself each month
+            Renew my plan by itself
           </label>
         ) : null}
         <a href="/pricing" target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-400">
-          Compare Free and Pro
+          Compare the plans
         </a>
       </div>
-      {pro && chat ? <ChatAllowance chat={chat} /> : null}
-      <DomainBox domain={status.domain} pro={pro} />
-      {price ? (
-        <BottomSheet open={open} onClose={() => setOpen(false)} title="Pay for Pro">
-          {open ? (
-            <PayMonthSheet
-              what="One month of Pro"
-              price={price}
-              balance={balance}
-              from={pro ? status.until! : null}
-              pay={(renew) => payForPro({ amount: price, autoRenew: renew })}
-              doneText={(until) => `You have Pro until ${day(until)}. Choose your page's look below.`}
-              onClose={() => setOpen(false)}
-            />
-          ) : null}
-        </BottomSheet>
-      ) : null}
+
+      {atLeast(tier, "basic") && chat ? <ChatAllowance chat={chat} /> : null}
+      <DomainBox domain={status.domain} pro={tier === "pro"} />
+
+      {PAID.map((t) => {
+        const perMonth = prices[t][interval];
+        if (!perMonth) return null;
+        const amount = planTotal(perMonth, interval);
+        return (
+          <BottomSheet key={t} open={buying === t} onClose={() => setBuying(null)} title={`Get ${LABEL[t]}`}>
+            {buying === t ? (
+              <PayMonthSheet
+                what={`${LABEL[t]}, ${interval === "annual" ? "one year" : "one month"}`}
+                price={amount}
+                period={interval === "annual" ? "year" : "month"}
+                balance={balance}
+                from={active ? status.until : null}
+                pay={(renew) => payForPlan({ tier: t, interval, amount, autoRenew: renew })}
+                doneText={(until) => `You have ${LABEL[t]} until ${day(until)}.`}
+                onClose={() => setBuying(null)}
+              />
+            ) : null}
+          </BottomSheet>
+        );
+      })}
     </section>
+  );
+}
+
+function IntervalToggle({ value, onChange }: { value: PlanInterval; onChange: (v: PlanInterval) => void }) {
+  return (
+    <div className="inline-flex rounded-full border border-border bg-background p-0.5 text-sm">
+      {(["monthly", "annual"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`min-h-9 rounded-full px-3 font-medium ${value === v ? "bg-brand-500 text-white" : "text-muted hover:text-foreground"}`}
+        >
+          {v === "monthly" ? "Monthly" : "Yearly"}
+        </button>
+      ))}
+    </div>
   );
 }
 

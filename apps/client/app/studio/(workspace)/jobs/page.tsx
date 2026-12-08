@@ -5,6 +5,8 @@ import { Loading } from "@repo/ui/skeletons/Loading";
 import { ProjectVendors } from "@repo/ui/vendors/ProjectVendors";
 import { files } from "@repo/lib/files/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 import { vendorJobs } from "@repo/lib/vendors/server";
@@ -19,6 +21,8 @@ export const metadata = { title: "Vendor jobs · My Business" };
 // Delivered work left unanswered is settled when this opens.
 export default async function StudioJobsPage({ searchParams }: { searchParams: Promise<{ hire?: string; service?: string }> }) {
   const { scope, access } = await requireStudio("projects");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
   const { hire = null, service = null } = await searchParams;
   after(() => vendorJobs.sweepOverdue());
 

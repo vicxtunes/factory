@@ -84,6 +84,8 @@ export const STUDIO_NAV: StudioNavSection[] = [
       { href: "/studio/announcements", label: "Announcements", icon: "announcements", need: "catalog" },
       // Aming Pro and the public page's look (templates).
       { href: "/studio/pro", label: "Pro & page look", icon: "showroom", need: "catalog" },
+      // The owner's plan, space and metered-tool use (no need: owner only).
+      { href: "/studio/billing", label: "Usage & billing", icon: "payment" },
     ],
   },
   {

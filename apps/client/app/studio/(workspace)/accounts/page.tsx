@@ -11,6 +11,8 @@ import { studioAccounts } from "@repo/lib/billing/server";
 import { CurrencySymbolProvider } from "@repo/lib/currency/CurrencySymbolProvider";
 import { productRequests } from "@repo/lib/product-requests/server";
 import { requireStudio } from "@repo/lib/studios/server";
+
+import { tierGate } from "../../_workspace/gate";
 import { canUse } from "@repo/lib/team/core";
 import type { TenantScope } from "@repo/lib/tenancy/types";
 import { paidForStudioRequests } from "@repo/lib/wallet/studio";
@@ -25,6 +27,8 @@ const LINKS = { sales: "/studio/invoices", overdue: "/studio/invoices", clients:
 // holds is on Wallet (../wallet).
 export default async function StudioAccountsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { scope, access } = await requireStudio("money");
+  const wall = await tierGate(scope.tenantId, "basic");
+  if (wall) return wall;
 
   return (
     <>

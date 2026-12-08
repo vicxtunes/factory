@@ -2,25 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
+import { getClientSession } from "@repo/lib/auth/session";
 import { PAGE_TEMPLATES } from "@repo/lib/pro/core";
-import { proPage, proPrice } from "@repo/lib/pro/server";
+import { PricingPlans } from "@repo/ui/pro/PricingPlans";
+import { planPrices, proPage, usdRate } from "@repo/lib/pro/server";
 import { SUPPORT_PHONE_INTL } from "@repo/lib/support/constants";
 
-export const metadata: Metadata = { title: "Pricing", description: "Aming is free to run your business. Pro gives your page a look that stands out." };
+export const metadata: Metadata = { title: "Pricing", description: "Aming's Free plan shows your business online. Basic adds your management workspace; Pro adds social media, ads, teams and more." };
 
 const WRAP = "mx-auto w-full max-w-5xl px-4 sm:px-6";
 const START = "/?signin=new";
-const ugx = (n: number) => `UGX ${n.toLocaleString("en-UG")}`;
 
 /**
- * Free vs Pro, for anyone (owner, 2026-11-22). The words and the list are the
- * boss's (staff dashboard → Studios → Pro), the price too; read on each visit
- * so a change there shows at once.
+ * Free, Basic and Pro for anyone. The headline and blurb are the boss's
+ * (staff dashboard → Studios → Pro); the prices come from plan_pricing. Read
+ * on each visit so a change shows at once.
  */
 export default async function PricingPage() {
   await connection();
-  const [page, price] = await Promise.all([proPage(), proPrice()]);
-  const free = page.features.filter((f) => f.free);
+  const [page, prices, rate, session] = await Promise.all([proPage(), planPrices(), usdRate(), getClientSession()]);
+  // A paid plan is picked inside the business; a signed-out visitor signs up first
+  // (otherwise /studio/pro bounces them back to the landing page).
+  const planHref = session ? "/studio/pro" : START;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -47,26 +50,7 @@ export default async function PricingPage() {
           {page.blurb ? <p className="mt-4 text-lg text-muted text-pretty">{page.blurb}</p> : null}
         </div>
 
-        <div className="mt-12 grid gap-6 md:grid-cols-2">
-          <Plan
-            name="Free"
-            price="UGX 0"
-            per="forever"
-            note="Everything to run your business."
-            lines={free.map((f) => f.text)}
-            cta={{ label: "Open your business", href: START }}
-          />
-          <Plan
-            name="Pro"
-            highlight
-            price={price ? ugx(price) : "Coming soon"}
-            per={price ? "a month" : null}
-            note="Everything in Free, and:"
-            lines={page.features.filter((f) => !f.free).map((f) => f.text)}
-            cta={{ label: price ? "Get Pro" : "Try Pro free", href: "/studio/pro" }}
-            footnote="Every new business gets 14 days of Pro free. Pay from your Aming card, MTN or Airtel; renews by itself if you want, stop any time."
-          />
-        </div>
+        <PricingPlans prices={prices} rate={rate} planHref={planHref} />
 
         <section className="mt-16">
           <h2 className="text-center text-2xl font-semibold tracking-tight">The page looks</h2>
@@ -96,53 +80,5 @@ export default async function PricingPage() {
         </p>
       </main>
     </div>
-  );
-}
-
-function Plan({
-  name,
-  price,
-  per,
-  note,
-  lines,
-  cta,
-  footnote,
-  highlight,
-}: {
-  name: string;
-  price: string;
-  per: string | null;
-  note: string;
-  lines: string[];
-  cta: { label: string; href: string };
-  footnote?: string;
-  highlight?: boolean;
-}) {
-  return (
-    <section className={`flex flex-col rounded-3xl border p-6 sm:p-8 ${highlight ? "border-brand-500 bg-brand-50 ring-2 ring-brand-500/20 dark:bg-brand-500/10" : "border-border bg-surface"}`}>
-      <h2 className="text-lg font-semibold">{name}</h2>
-      <p className="mt-3">
-        <span className="text-3xl font-bold tnum sm:text-4xl">{price}</span>
-        {per ? <span className="ml-1 text-sm text-muted">{per}</span> : null}
-      </p>
-      <p className="mt-4 text-sm font-medium">{note}</p>
-      <ul className="mt-3 flex-1 space-y-3 text-sm">
-        {lines.map((l) => (
-          <li key={l} className="flex gap-3">
-            <span aria-hidden className="mt-0.5 text-brand-500">
-              ✓
-            </span>
-            <span>{l}</span>
-          </li>
-        ))}
-      </ul>
-      <Link
-        href={cta.href}
-        className={`mt-6 inline-flex min-h-12 items-center justify-center rounded-[var(--radius)] px-5 font-semibold ${highlight ? "bg-brand-500 text-white hover:bg-brand-600" : "border border-border hover:border-foreground"}`}
-      >
-        {cta.label}
-      </Link>
-      {footnote ? <p className="mt-4 text-xs text-muted">{footnote}</p> : null}
-    </section>
   );
 }
