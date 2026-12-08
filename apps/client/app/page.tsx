@@ -22,23 +22,36 @@ import { ClientShell } from "./shell";
 import { SignInOverlay } from "./sign-in-overlay";
 
 
+/** Only a root-relative in-app path is a safe place to send someone after sign-in (never an outside or protocol-relative URL). */
+function safeNext(value: string | undefined): string | undefined {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return undefined;
+  return value;
+}
+
 export default async function ClientSidePage({
   searchParams,
 }: {
-  searchParams: Promise<{ signin?: string }>;
+  searchParams: Promise<{ signin?: string; next?: string }>;
 }) {
   const session = await getClientSession();
+  const params = await searchParams;
+  // Where to send the visitor once signed in — e.g. the plan they picked on
+  // /pricing (?next=/studio/pro). Only an in-app path, never an outside URL.
+  const next = safeNext(params.next);
 
   if (!session) {
     // Signed-out visitors land on Aming Space's landing page (the showroom is
     // for signed-in studios); the sign-in form only shows when asked
-    // for (?signin=1, e.g. from the topbar's Log in link) — or straight away
-    // on a browser that remembers its account: the lock screen.
-    const params = await searchParams;
-    if (!params.signin && !(await rememberedClient())) return <Landing />;
+    // for (?signin=1, e.g. from the topbar's Log in link), when something sent
+    // them here to sign in first (next), or straight away on a browser that
+    // remembers its account: the lock screen.
+    if (!params.signin && !next && !(await rememberedClient())) return <Landing />;
     // ?signin=new: from the front page's sign-up box, straight to Create an account.
-    return <SignInOverlay behind={<Landing />} signup={params.signin === "new"} />;
+    return <SignInOverlay behind={<Landing />} signup={params.signin === "new"} next={next} />;
   }
+
+  // Already signed in and headed somewhere specific (picked a plan, then logged in): go there.
+  if (next) redirect(next);
 
   // A vendor's account opens on its vendor side.
   if (await vendors.mine(session.client_id)) redirect("/vendors");

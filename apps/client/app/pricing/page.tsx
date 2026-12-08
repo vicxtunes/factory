@@ -22,9 +22,6 @@ const START = "/?signin=new";
 export default async function PricingPage() {
   await connection();
   const [page, prices, currencies, session] = await Promise.all([proPage(), planPrices(), fetchCurrencies(true), getClientSession()]);
-  // A paid plan is picked inside the business; a signed-out visitor signs up first
-  // (otherwise /studio/pro bounces them back to the landing page).
-  const planHref = session ? "/studio/pro" : START;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -51,7 +48,7 @@ export default async function PricingPage() {
           {page.blurb ? <p className="mt-4 text-lg text-muted text-pretty">{page.blurb}</p> : null}
         </div>
 
-        <PricingPlans prices={prices} currencies={currencies} planHref={planHref} />
+        <PricingPlans prices={prices} currencies={currencies} signedIn={!!session} />
 
         <section className="mt-16">
           <h2 className="text-center text-2xl font-semibold tracking-tight">The page looks</h2>

@@ -8,6 +8,8 @@ import { FREE_FEATURES, planTotal, TIER_FEATURES, type PlanInterval, type PlanPr
 import type { Currency } from "@repo/lib/types";
 
 const START = "/?signin=new";
+/** Where "Get Basic/Pro" goes. The plan is chosen inside the business, so a signed-out visitor signs in first and is then sent straight to the plan page (not dumped on the dashboard). */
+const PLAN_PAGE = "/studio/pro";
 
 /**
  * A UGX amount in the chosen currency. The base currency is exact; the rest
@@ -24,11 +26,13 @@ function money(ugx: number, currency: Currency): string {
  * view (the public pricing page). The currencies are the boss's active ones
  * (dashboard → currency manager), so adding one there adds it here too.
  */
-export function PricingPlans({ prices, currencies, planHref }: { prices: PlanPrices; currencies: Currency[]; planHref: string }) {
+export function PricingPlans({ prices, currencies, signedIn }: { prices: PlanPrices; currencies: Currency[]; signedIn: boolean }) {
   const base = currencies.find((c) => c.is_base) ?? currencies[0];
   const [interval, setInterval] = useState<PlanInterval>("monthly");
   const [code, setCode] = useState<string>(base?.code ?? "UGX");
   const currency = currencies.find((c) => c.code === code) ?? base;
+  // Keep the visitor's intent through sign-in: come back to the plan page once in, instead of landing on the home dashboard.
+  const planHref = signedIn ? PLAN_PAGE : `/?signin=new&next=${encodeURIComponent(PLAN_PAGE)}`;
 
   return (
     <>

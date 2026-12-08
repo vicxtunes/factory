@@ -63,12 +63,17 @@ const linkClass = "text-xs text-muted underline-offset-2 hover:text-foreground h
 export function ContinueForm({
   remembered,
   opening,
+  next,
 }: {
   remembered: { name: string; avatarUrl: string | null; unlockWith: { pattern: boolean; passkey: boolean } } | null;
   /** Opened from the front page's sign-up box: on Create an account, with the email typed there. */
   opening?: { signup: string };
+  /** Where to go once signed in (e.g. the plan the visitor picked on /pricing); the home dashboard when unset. */
+  next?: string;
 }) {
   const router = useRouter();
+  // After signing in, go where the visitor was headed (next), else re-render home.
+  const finish = () => (next ? router.replace(next) : router.refresh());
   const [view, setView] = useState<View>({ kind: opening ? "signup" : remembered ? "unlock" : "signin" });
   const [unlockBy, setUnlockBy] = useState<"pattern" | "password">(remembered?.unlockWith.pattern ? "pattern" : "password");
   const [method, setMethod] = useState<Method>("email");
@@ -89,7 +94,7 @@ export function ContinueForm({
     start(async () => {
       const res = await action();
       if (!res.ok) return setError(res.error);
-      if (res.step === "done") return router.refresh();
+      if (res.step === "done") return finish();
       setCode("");
       if (res.step === "code") {
         const typedOn = from === "signup" || from === "add-email" ? from : null;
@@ -210,7 +215,7 @@ export function ContinueForm({
         return setError("Fingerprint or face wasn't confirmed. Try again, or use your password.");
       }
       const res = await unlockWithPasskey(response);
-      if (res.ok) return router.refresh();
+      if (res.ok) return finish();
       if (res.usePassword) setUnlockBy("password");
       setError(res.error);
     });
@@ -236,7 +241,7 @@ export function ContinueForm({
             setError(null);
             start(async () => {
               const res = await unlockWithPattern(pattern);
-              if (res.ok) return router.refresh();
+              if (res.ok) return finish();
               if (res.usePassword) setUnlockBy("password");
               setError(res.error);
             });
