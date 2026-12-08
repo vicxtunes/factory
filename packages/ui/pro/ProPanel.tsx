@@ -5,10 +5,10 @@ import { useState, useTransition } from "react";
 
 import { BottomSheet } from "@repo/ui/BottomSheet";
 import { Button } from "@repo/ui/Button";
-import { changeProAutoRenew, payForPlan } from "@repo/lib/pro/actions";
+import { changeProAutoRenew, payForPlan, startProTrial } from "@repo/lib/pro/actions";
 import { BUSINESS_DAILY, VISITOR_DAILY } from "@repo/lib/business-chat/core";
 import type { ChatUsage } from "@repo/lib/business-chat/server";
-import { atLeast, onTrial, planTotal, TIER_FEATURES, type PlanInterval, type PlanPrices, type ProStatus, type Tier } from "@repo/lib/pro/core";
+import { atLeast, canStartTrial, onTrial, planTotal, TIER_FEATURES, TRIAL_DAYS, type PlanInterval, type PlanPrices, type ProStatus, type Tier } from "@repo/lib/pro/core";
 
 import { DomainBox } from "./DomainBox";
 import { day, PayMonthSheet, ugx } from "./PayMonthSheet";
@@ -26,8 +26,10 @@ export function ProPanel({ status, tier, prices, balance, chat }: { status: ProS
   const router = useRouter();
   const [interval, setInterval] = useState<PlanInterval>(status.interval ?? "monthly");
   const [buying, setBuying] = useState<Exclude<Tier, "free"> | null>(null);
+  const [trialError, setTrialError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const trial = onTrial(status);
+  const mayTryPro = tier === "free" && canStartTrial(status);
   const active = !!status.until && new Date(status.until) > new Date();
 
   const headline = trial
@@ -57,6 +59,32 @@ export function ProPanel({ status, tier, prices, balance, chat }: { status: ProS
         </div>
         <IntervalToggle value={interval} onChange={setInterval} />
       </div>
+
+      {mayTryPro ? (
+        <div className="mt-5 rounded-2xl border border-brand-300 bg-brand-50 p-4 dark:border-brand-500/30 dark:bg-brand-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-semibold">Try Pro free for {TRIAL_DAYS} days.</span> Everything in Pro, no card needed — the {TRIAL_DAYS} days start when you tap, not before.
+            </p>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={pending}
+              onClick={() => {
+                setTrialError(null);
+                start(async () => {
+                  const r = await startProTrial();
+                  if (!r.ok) return setTrialError(r.error);
+                  router.refresh();
+                });
+              }}
+            >
+              Try Pro free
+            </Button>
+          </div>
+          {trialError ? <p className="mt-2 text-sm text-error-600">{trialError}</p> : null}
+        </div>
+      ) : null}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         {PAID.map((t) => {

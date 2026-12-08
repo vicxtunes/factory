@@ -95,6 +95,18 @@ export const isPro = (s: Pick<ProStatus, "until">, now = new Date()) => !!s.unti
 export const onTrial = (s: Pick<ProStatus, "until" | "trialUntil">, now = new Date()) =>
   isPro(s, now) && !!s.trialUntil && new Date(s.until!).getTime() <= new Date(s.trialUntil).getTime();
 
+/** How long the free Pro trial lasts once the owner starts it. */
+export const TRIAL_DAYS = 14;
+
+/**
+ * A business that may still start its one free Pro trial: it has never had a
+ * plan (`until` null) and never used the trial (`trialUntil` null). The trial
+ * is opt-in — the clock only runs once the owner taps Try Pro — so a business
+ * that never started it isn't counted down. Used once; `trialUntil` stays set
+ * afterwards, so the offer never comes back.
+ */
+export const canStartTrial = (s: Pick<ProStatus, "until" | "trialUntil">) => !s.until && !s.trialUntil;
+
 export const templateOf = (id: string) => PAGE_TEMPLATES.find((t) => t.id === id) ?? PAGE_TEMPLATES[0];
 
 /** Whether a business on this tier may show this look: free looks always, a Pro look only on Pro (every look is Pro's). */

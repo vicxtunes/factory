@@ -93,7 +93,7 @@ export function PricingPlans({ prices, currencies, signedIn }: { prices: PlanPri
           note="Everything in Basic, and:"
           lines={TIER_FEATURES.pro}
           cta={{ label: "Get Pro", href: planHref }}
-          footnote="Every new business gets 14 days of Pro free. Pay from your Aming card, MTN or Airtel; renews by itself if you want, stop any time."
+          footnote="Every business can try Pro free for 14 days. Pay from your Aming card, MTN or Airtel; renews by itself if you want, stop any time."
         />
       </div>
     </>

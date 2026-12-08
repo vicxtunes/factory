@@ -67,7 +67,7 @@ export function PlanPricesForm({ prices, counts }: { prices: PlanPrices; counts:
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted">Yearly is billed a year upfront at the per-month rate × 12. Every new business gets 14 days of Pro free.</p>
+      <p className="text-xs text-muted">Yearly is billed a year upfront at the per-month rate × 12. Every business can try Pro free for 14 days.</p>
 
       <FormSheet open={!!edit} onClose={() => setEdit(null)} title={edit ? `${LABEL[edit.tier]} — ${edit.interval === "annual" ? "yearly" : "monthly"}` : ""}>
         {edit ? (

@@ -8,7 +8,7 @@ import { createAdminClient } from "@repo/lib/supabase/admin";
 import { notifyActor } from "@repo/lib/push/send";
 import { clientPath, clientUrl } from "@repo/lib/client-portal/paths";
 
-import { effectiveTier, planTotal, PLAN_TIERS, ProError, proPageSchema, templateSchema, type PageTemplate, type PlanInterval, type PlanPrices, type ProPage, type ProStatus, type Tier } from "./core";
+import { effectiveTier, planTotal, PLAN_TIERS, ProError, proPageSchema, templateSchema, TRIAL_DAYS, type PageTemplate, type PlanInterval, type PlanPrices, type ProPage, type ProStatus, type Tier } from "./core";
 
 const db = () => createAdminClient();
 const PAGE = "/studio/pro";
@@ -91,6 +91,26 @@ export async function buyPlan(tenantId: string, tier: Exclude<Tier, "free">, int
   });
   if (error) fail("pay for the plan", error);
   return data as string;
+}
+
+/**
+ * The owner starts their business's one free Pro trial (opt-in, no card): Pro
+ * for TRIAL_DAYS from now. Guarded in the query so it runs once — only while
+ * the business has never had a plan and never used the trial — so a double tap
+ * or a stale page can't restart the clock. Returns the trial's end.
+ */
+export async function startTrial(tenantId: string): Promise<string> {
+  const until = new Date(Date.now() + TRIAL_DAYS * 86_400_000).toISOString();
+  const { data, error } = await db()
+    .from("tenants")
+    .update({ plan: "pro", plan_interval: "monthly", pro_until: until, pro_trial_until: until })
+    .eq("id", tenantId)
+    .is("pro_until", null)
+    .is("pro_trial_until", null)
+    .select("id");
+  if (error) fail("start the trial", error);
+  if (!data?.length) throw new ProError("Your free Pro trial has already been used.");
+  return until;
 }
 
 // ---- Own domain (Pro) ----

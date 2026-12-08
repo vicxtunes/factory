@@ -13,7 +13,7 @@ import { runAction } from "@repo/lib/kernel/server/action";
 import { studioOfCaller } from "@repo/lib/studios/server";
 
 import { buyPlanSchema, domainSchema, SERVER_IP, mayUse, planPriceSchema, ProError, proPageSchema, templateSchema } from "./core";
-import { askDomain, buyPlan, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setPlanPrice, setProPage, tierOf } from "./server";
+import { askDomain, buyPlan, dropDomain, proStatus, setAutoRenew, setDomainLive, setPageTemplate, setPlanPrice, setProPage, startTrial, tierOf } from "./server";
 
 const touched = () => revalidatePath("/studio/pro");
 
@@ -23,6 +23,16 @@ export async function payForPlan(input: unknown): Promise<Result<string>> {
     const { scope, session } = await studioOfCaller();
     const { tier, interval, amount, autoRenew } = parseInput(buyPlanSchema, input);
     const until = await buyPlan(scope.tenantId, tier, interval, amount, { auto: false, renew: autoRenew, actorId: session.client_id, actorName: session.name });
+    touched();
+    return until;
+  });
+}
+
+/** The owner starts their one free 14-day Pro trial — no card, the clock starts now. */
+export async function startProTrial(): Promise<Result<string>> {
+  return runAction("pro", async () => {
+    const { scope } = await studioOfCaller();
+    const until = await startTrial(scope.tenantId);
     touched();
     return until;
   });
