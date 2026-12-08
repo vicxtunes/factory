@@ -4,9 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, buttonClass } from "@repo/ui/Button";
 import { FormSheet } from "@repo/ui/FormSheet";
-import { ProgressBar } from "@repo/ui/ProgressBar";
-import { Beaker, Calendar, FileText, Sparkle, Close, Chat, CheckCircle, Copy, Eye, LinkOut, Megaphone, Pause, Play, Plus, Pointer, Stop, Wallet } from "@repo/ui/social/editor/icons";
-import { StatCard } from "@repo/ui/StatCard";
+import { Beaker, Calendar, FileText, Sparkle, Close, Copy, LinkOut, Megaphone, Pause, Play, Plus, Stop } from "@repo/ui/social/editor/icons";
 import { StatusGlowBadge } from "@repo/ui/StatusGlowBadge";
 import { Field, Select, TextArea, TextInput } from "@repo/ui/Field";
 import { StepForm } from "@repo/ui/StepForm";
@@ -63,6 +61,7 @@ export function StudioAds({ initial }: { initial: Info }) {
   const [creating, setCreating] = useState(false);
   const [linking, setLinking] = useState(false);
   const [flyer, setFlyer] = useState<FlyerForAd | null>(null);
+  const [filter, setFilter] = useState<"all" | "live" | "ended">("all");
 
   // A flyer from Ads templates → Use as ad: New ad opens with it chosen.
   useEffect(() => {
@@ -85,13 +84,11 @@ export function StudioAds({ initial }: { initial: Info }) {
 
   if (error) return <p className="py-10 text-center text-sm text-muted">{error}</p>;
   const ads = info?.ads ?? [];
-  const spent = ads.reduce((s, a) => s + a.spend, 0);
-  const wrote = ads.reduce((s, a) => s + a.leads, 0);
-  const booked = ads.reduce((s, a) => s + a.booked, 0);
-  const dash = (v: string | number) => (info ? v : "–");
+  const shown = ads.filter((a) => filter === "all" || (filter === "live") === isLive(a.status));
+  const liveCount = ads.filter((a) => isLive(a.status)).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Ads</h1>
@@ -116,44 +113,61 @@ export function StudioAds({ initial }: { initial: Info }) {
       </div>
 
       {info?.practice ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-theme-xs">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-warning-50 text-warning-600 dark:bg-warning-500/15">
-            <Beaker className="size-5" />
-          </span>
-          <div className="min-w-0 text-sm">
-            <p className="font-semibold">Practice mode</p>
-            <p className="text-muted">Ads stay off Facebook and cost nothing. Open an ad&apos;s link and message your page to see the lead counted.</p>
-          </div>
+        <div className="flex items-center gap-3 rounded-xl border border-warning-200 bg-warning-25 px-4 py-2.5 text-sm dark:border-warning-500/30 dark:bg-warning-500/10">
+          <Beaker className="size-4 shrink-0 text-warning-600" />
+          <p className="min-w-0">
+            <span className="font-semibold">Practice mode.</span> <span className="text-muted">Ads stay off Facebook and cost nothing. Open an ad&apos;s link and message your page to see the lead counted.</span>
+          </p>
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={<Wallet className="size-9" />} label="Spent" value={dash(ugxShort(spent))} />
-        <StatCard icon={<Chat className="size-9" />} label="People wrote" value={dash(wrote)} />
-        <StatCard icon={<Pointer className="size-9" />} label="Per message" value={dash(wrote ? ugxShort(spent / wrote) : "–")} />
-        <StatCard icon={<CheckCircle className="size-9" />} label="Booked" value={dash(booked)} />
-      </div>
+      <Summary ads={ads} live={liveCount} loading={!info} />
 
       {!info ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-80 animate-pulse rounded-2xl bg-gray-100 dark:bg-white/5" />
+            <div key={i} className="h-48 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
           ))}
         </div>
       ) : !ads.length ? (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-4 py-14 text-center">
-          <span className="grid size-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15">
-            <Megaphone className="size-7" />
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-border px-4 py-12 text-center">
+          <span className="grid size-12 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15">
+            <Megaphone className="size-6" />
           </span>
-          <p className="mt-4 font-semibold">No ads yet</p>
+          <p className="mt-3 font-semibold">No ads yet</p>
           <p className="mt-1 text-sm text-muted">Your ads and what they bring show here.</p>
         </div>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {ads.map((a) => (
-            <AdCard key={a.id} ad={a} pro={info?.pro ?? false} onChanged={load} />
-          ))}
-        </ul>
+        <section className="space-y-3">
+          <div role="tablist" aria-label="Show ads" className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-sm">
+            {(
+              [
+                ["all", "All", ads.length],
+                ["live", "Live", liveCount],
+                ["ended", "Ended", ads.length - liveCount],
+              ] as const
+            ).map(([key, label, n]) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={`min-h-9 rounded-md px-3 font-medium ${filter === key ? "bg-gray-100 text-gray-900 dark:bg-white/10 dark:text-white" : "text-muted hover:text-gray-900 dark:hover:text-white"}`}
+              >
+                {label} <span className="ml-1 text-xs text-muted tnum">{n}</span>
+              </button>
+            ))}
+          </div>
+          {shown.length ? (
+            <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+              {shown.map((a) => (
+                <AdCard key={a.id} ad={a} pro={info?.pro ?? false} onChanged={load} />
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted">{filter === "live" ? "No ads running now." : "No ended ads yet."}</p>
+          )}
+        </section>
       )}
 
       {creating && info ? (
@@ -179,12 +193,41 @@ export function StudioAds({ initial }: { initial: Info }) {
   );
 }
 
-/** Big amounts short enough for a stat tile: UGX 1.2M, UGX 45k. */
+/** Big amounts short enough for a figure: UGX 1.2M, UGX 45k. */
 function ugxShort(n: number): string {
   const v = Math.round(n);
   if (v >= 1_000_000) return `UGX ${(v / 1_000_000).toFixed(v >= 10_000_000 ? 0 : 1)}M`;
   if (v >= 10_000) return `UGX ${Math.round(v / 1000)}k`;
   return `UGX ${v.toLocaleString("en-UG")}`;
+}
+
+const num = (n: number) => n.toLocaleString("en-UG");
+/** a as a share of b: "4.2%", or null when there's nothing to divide by. */
+const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 1 : 0)}%` : null);
+
+/** All ads together: spend, the funnel (reached → taps → messages → booked) and its rates. */
+function Summary({ ads, live, loading }: { ads: StudioAd[]; live: number; loading: boolean }) {
+  const sum = (k: "spend" | "budget" | "reach" | "impressions" | "clicks" | "leads" | "booked") => ads.reduce((s, a) => s + (a.kind === "link" && k !== "leads" && k !== "booked" ? 0 : a[k]), 0);
+  const [spent, budget, reach, views, taps, wrote, booked] = (["spend", "budget", "reach", "impressions", "clicks", "leads", "booked"] as const).map(sum);
+  const cells: [string, string, string | null][] = [
+    ["Spent", ugxShort(spent), budget ? `of ${ugxShort(budget)}` : null],
+    ["Reached", num(reach), views ? `${num(views)} views` : null],
+    ["Taps", num(taps), pct(taps, views) && `${pct(taps, views)} of views`],
+    ["Messages", num(wrote), wrote ? `${ugxShort(spent / wrote)} each` : null],
+    ["Booked", num(booked), pct(booked, wrote) && `${pct(booked, wrote)} of messages`],
+    ["Live ads", num(live), `${num(ads.length)} in all`],
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border shadow-theme-xs sm:grid-cols-3 lg:grid-cols-6">
+      {cells.map(([label, value, sub]) => (
+        <div key={label} className="bg-surface px-4 py-3">
+          <dt className="text-[11px] font-medium tracking-wide text-muted uppercase">{label}</dt>
+          <dd className="mt-1 text-xl font-semibold tnum">{loading ? "–" : value}</dd>
+          <dd className="mt-0.5 h-4 truncate text-xs text-muted tnum">{loading ? null : sub}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function AdCard({ ad, pro, onChanged }: { ad: StudioAd; pro: boolean; onChanged: () => void }) {
@@ -197,74 +240,89 @@ function AdCard({ ad, pro, onChanged }: { ad: StudioAd; pro: boolean; onChanged:
   };
   const live = isLive(ad.status);
   const linkAd = ad.kind === "link";
-  const figures: [string, number, (p: { className?: string }) => React.ReactNode][] = linkAd
+  const [now] = useState(() => Date.now());
+  const daysLeft = Math.max(0, Math.ceil((new Date(ad.endsAt).getTime() - now) / 864e5));
+  const figures: [string, string, string | null][] = linkAd
     ? [
-        ["Wrote", ad.leads, Chat],
-        ["Booked", ad.booked, CheckCircle],
+        ["Messages", num(ad.leads), null],
+        ["Booked", num(ad.booked), pct(ad.booked, ad.leads)],
+        ["Paid", num(ad.paid), pct(ad.paid, ad.booked)],
       ]
     : [
-        ["Reached", ad.reach, Eye],
-        ["Taps", ad.clicks, Pointer],
-        ["Wrote", ad.leads, Chat],
-        ["Booked", ad.booked, CheckCircle],
+        ["Reached", num(ad.reach), ad.impressions ? `${num(ad.impressions)} views` : null],
+        ["Taps", num(ad.clicks), pct(ad.clicks, ad.impressions) && `${pct(ad.clicks, ad.impressions)} CTR`],
+        ["Messages", num(ad.leads), ad.leads ? `${ugxShort(ad.spend / ad.leads)} each` : null],
+        ["Booked", num(ad.booked), pct(ad.booked, ad.leads)],
       ];
+  const used = ad.budget ? Math.min(100, (ad.spend / ad.budget) * 100) : 0;
   return (
-    <li className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-theme-xs">
-      <div className="relative aspect-[16/9] bg-gray-100 dark:bg-white/5">
-        {ad.photoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo
-          <img src={ad.photoUrl} alt="" className="size-full object-cover" />
-        ) : null}
-        {linkAd ? (
-          <span className="absolute top-3 right-3 rounded-md bg-brand-600/85 px-2 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">Link</span>
-        ) : ad.practice ? (
-          <span className="absolute top-3 right-3 rounded-md bg-gray-900/75 px-2 py-1 text-[11px] font-semibold tracking-wide text-white uppercase backdrop-blur">Practice</span>
-        ) : null}
-      </div>
-      <div className="flex flex-1 flex-col gap-4 p-4">
-        <div className="space-y-1.5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="line-clamp-2 font-semibold">{ad.title}</p>
+    <li className="flex flex-col rounded-xl border border-border bg-surface shadow-theme-xs">
+      <div className="flex gap-3 p-3.5">
+        <div className="size-14 shrink-0 overflow-hidden rounded-lg bg-gray-100 dark:bg-white/5">
+          {ad.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a signed link to the business's photo
+            <img src={ad.photoUrl} alt="" className="size-full object-cover" />
+          ) : null}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className="truncate text-sm font-semibold" title={ad.title}>
+              {ad.title}
+            </p>
             <span className="shrink-0">
               <StatusGlowBadge status={BADGE[ad.status].status} isDelayed={BADGE[ad.status].late} label={AD_STATUS_LABEL[ad.status]} />
             </span>
           </div>
-          {linkAd ? (
-            <p className="flex items-center gap-1.5 text-xs text-muted">
-              <LinkOut className="size-3.5" />
-              <span className="truncate">Share it on TikTok, your bio or a status</span>
-            </p>
-          ) : (
-            <p className="flex items-center gap-1.5 text-xs text-muted">
-              <Calendar className="size-3.5" />
-              {day(ad.startsAt)} – {day(ad.endsAt)}
-              <span aria-hidden>·</span>
-              <span className="truncate">{ad.places.map((p) => p.name.split(",")[0]).join(", ")}</span>
-            </p>
-          )}
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+            {linkAd || ad.practice ? <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-gray-700 uppercase dark:bg-white/10 dark:text-gray-300">{linkAd ? "Link" : "Practice"}</span> : null}
+            {linkAd ? (
+              <span className="truncate">Shared on TikTok, bios, statuses</span>
+            ) : (
+              <>
+                <Calendar className="size-3.5 shrink-0" />
+                <span className="shrink-0 tnum">
+                  {day(ad.startsAt)} – {day(ad.endsAt)}
+                </span>
+                {ad.places.length ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="truncate">{ad.places.map((p) => p.name.split(",")[0]).join(", ")}</span>
+                  </>
+                ) : null}
+              </>
+            )}
+          </p>
         </div>
+      </div>
+
+      <dl className={`grid ${linkAd ? "grid-cols-3" : "grid-cols-4"} gap-px border-y border-border bg-border`}>
+        {figures.map(([label, value, sub]) => (
+          <div key={label} className="min-w-0 bg-surface px-3 py-2.5">
+            <dt className="text-[11px] text-muted">{label}</dt>
+            <dd className="text-base font-semibold tnum">{value}</dd>
+            <dd className="h-4 truncate text-[11px] text-muted tnum">{sub}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
         {linkAd ? null : (
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-semibold tnum">{ugx(ad.spend)}</span>
-              <span className="text-muted tnum">of {ugx(ad.budget)}</span>
+          <div>
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="tnum">
+                <span className="font-semibold">{ugx(ad.spend)}</span> <span className="text-muted">of {ugx(ad.budget)}</span>
+              </span>
+              <span className="text-muted tnum">{live ? `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left` : `${Math.round(used)}% used`}</span>
             </div>
-            <ProgressBar value={ad.spend} max={ad.budget} label="Budget spent" />
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10" role="progressbar" aria-label="Budget spent" aria-valuenow={Math.round(used)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-brand-500" style={{ width: `${used}%` }} />
+            </div>
           </div>
         )}
-        <dl className={`grid ${linkAd ? "grid-cols-2" : "grid-cols-4"} divide-x divide-border rounded-xl border border-border`}>
-          {figures.map(([label, n, Icon]) => (
-            <div key={label} className="flex flex-col items-center gap-0.5 px-1 py-2.5">
-              <Icon className="size-4 text-gray-400" />
-              <dd className="text-base font-bold tnum">{n.toLocaleString("en-UG")}</dd>
-              <dt className="text-[11px] text-muted">{label}</dt>
-            </div>
-          ))}
-        </dl>
         {ad.stopReason && !live ? <p className="text-xs text-muted">{ad.stopReason}</p> : null}
         {ad.refunded ? <p className="text-xs font-medium text-success-700 dark:text-success-500">{ugx(ad.refunded)} returned to your Aming card</p> : null}
         {live ? (
-          <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
+          <div className="mt-auto flex flex-wrap items-center gap-1.5">
             {linkAd ? (
               <>
                 <Button variant="secondary" size="sm" onClick={() => copyToClipboard(ad.link, "Ad link")}>
@@ -278,13 +336,13 @@ function AdCard({ ad, pro, onChanged }: { ad: StudioAd; pro: boolean; onChanged:
                   </Button>
                 ) : null}
                 <a href={ad.link} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
-                  <LinkOut className="size-4" />
+                  <LinkOut className="size-3.5" />
                   Open
                 </a>
               </>
             ) : ad.practice ? (
               <a href={ad.link} target="_blank" rel="noreferrer" className={buttonClass("secondary", "sm")}>
-                <LinkOut className="size-4" />
+                <LinkOut className="size-3.5" />
                 Open link
               </a>
             ) : null}
