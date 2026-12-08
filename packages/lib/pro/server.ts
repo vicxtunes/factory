@@ -64,12 +64,6 @@ export async function tierOf(tenantId: string, now = new Date()): Promise<Tier> 
   return effectiveTier({ plan: PLAN_TIERS.includes(data.plan) ? data.plan : "free", until: data.pro_until }, { beta: data.beta === true }, now);
 }
 
-/** UGX per 1 USD (assistant_settings), for showing prices in other currencies. */
-export async function usdRate(): Promise<number> {
-  const { data } = await db().from("assistant_settings").select("ugx_per_usd").maybeSingle<{ ugx_per_usd: number }>();
-  return Number(data?.ugx_per_usd) || 3700;
-}
-
 export async function planPrices(): Promise<PlanPrices> {
   const { data, error } = await db().from("plan_pricing").select("tier, interval, price").returns<{ tier: Exclude<Tier, "free">; interval: PlanInterval; price: number | string }[]>();
   if (error) fail("read plan prices", error);

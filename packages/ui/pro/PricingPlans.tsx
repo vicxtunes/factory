@@ -3,27 +3,32 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { formatIn } from "@repo/lib/currency/format";
 import { FREE_FEATURES, planTotal, TIER_FEATURES, type PlanInterval, type PlanPrices } from "@repo/lib/pro/core";
+import type { Currency } from "@repo/lib/types";
 
 const START = "/?signin=new";
 
-/** Currencies the pricing page can show. UGX is what's charged; the rest are converted for reference. */
-const CURRENCIES = ["UGX", "USD"] as const;
-type Currency = (typeof CURRENCIES)[number];
-
-/** A UGX amount shown in the chosen currency (USD converted at `rate` UGX per $, marked approximate). */
-function money(ugx: number, currency: Currency, rate: number): string {
-  if (currency === "USD") {
-    const usd = ugx / rate;
-    return `≈ ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: usd >= 100 ? 0 : 2 }).format(usd)}`;
-  }
-  return `UGX ${Math.round(ugx).toLocaleString("en-UG")}`;
+/**
+ * A UGX amount in the chosen currency. The base currency is exact; the rest
+ * are converted at their stored rate for reference and marked approximate
+ * (businesses are charged in the base currency).
+ */
+function money(ugx: number, currency: Currency): string {
+  const shown = formatIn(ugx, currency);
+  return currency.is_base ? shown : `≈ ${shown}`;
 }
 
-/** Free, Basic and Pro side by side, with a monthly/yearly toggle and a currency view (the public pricing page). */
-export function PricingPlans({ prices, rate, planHref }: { prices: PlanPrices; rate: number; planHref: string }) {
+/**
+ * Free, Basic and Pro side by side, with a monthly/yearly toggle and a currency
+ * view (the public pricing page). The currencies are the boss's active ones
+ * (dashboard → currency manager), so adding one there adds it here too.
+ */
+export function PricingPlans({ prices, currencies, planHref }: { prices: PlanPrices; currencies: Currency[]; planHref: string }) {
+  const base = currencies.find((c) => c.is_base) ?? currencies[0];
   const [interval, setInterval] = useState<PlanInterval>("monthly");
-  const [currency, setCurrency] = useState<Currency>("UGX");
+  const [code, setCode] = useState<string>(base?.code ?? "UGX");
+  const currency = currencies.find((c) => c.code === code) ?? base;
 
   return (
     <>
@@ -41,35 +46,36 @@ export function PricingPlans({ prices, rate, planHref }: { prices: PlanPrices; r
             </button>
           ))}
         </div>
-        <label className="inline-flex items-center gap-2 text-sm text-muted">
-          <span className="sr-only">Currency</span>
-          <select
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as Currency)}
-            className="min-h-10 rounded-full border border-border bg-surface px-4 font-medium text-foreground"
-            aria-label="Show prices in"
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        {currencies.length > 1 ? (
+          <label className="inline-flex items-center gap-2 text-sm text-muted">
+            <span className="sr-only">Currency</span>
+            <select
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="min-h-10 rounded-full border border-border bg-surface px-4 font-medium text-foreground"
+              aria-label="Show prices in"
+            >
+              {currencies.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} · {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
       <p className="mt-3 text-center text-sm text-muted">
         {interval === "annual" ? "Pay a year upfront and save — the lower rate below is per month. " : ""}
-        {currency === "UGX" ? "" : "Shown in USD for reference; you're charged in UGX."}
+        {currency && !currency.is_base ? `Shown in ${currency.code} for reference; you're charged in ${base?.code ?? "UGX"}.` : ""}
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
-        <Plan name="Free" priceLabel={money(0, currency, rate)} per="forever" note="Everything to show your business." lines={FREE_FEATURES} cta={{ label: "Open your business", href: START }} />
+        <Plan name="Free" priceLabel={currency ? money(0, currency) : "UGX 0"} per="forever" note="Everything to show your business." lines={FREE_FEATURES} cta={{ label: "Open your business", href: START }} />
         <Plan
           name="Basic"
           perMonth={prices.basic[interval]}
           interval={interval}
           currency={currency}
-          rate={rate}
           note="Everything in Free, and:"
           lines={TIER_FEATURES.basic}
           cta={{ label: "Get Basic", href: planHref }}
@@ -80,7 +86,6 @@ export function PricingPlans({ prices, rate, planHref }: { prices: PlanPrices; r
           perMonth={prices.pro[interval]}
           interval={interval}
           currency={currency}
-          rate={rate}
           note="Everything in Basic, and:"
           lines={TIER_FEATURES.pro}
           cta={{ label: "Get Pro", href: planHref }}
@@ -98,7 +103,6 @@ function Plan({
   perMonth,
   interval,
   currency,
-  rate,
   note,
   lines,
   cta,
@@ -112,7 +116,6 @@ function Plan({
   perMonth?: number | null;
   interval?: PlanInterval;
   currency?: Currency;
-  rate?: number;
   note: string;
   lines: readonly string[];
   cta: { label: string; href: string };
@@ -120,9 +123,9 @@ function Plan({
   highlight?: boolean;
 }) {
   const hasPrice = priceLabel !== undefined || !!perMonth;
-  const big = priceLabel ?? (perMonth && currency && rate ? money(perMonth, currency, rate) : "Coming soon");
+  const big = priceLabel ?? (perMonth && currency ? money(perMonth, currency) : "Coming soon");
   const unit = priceLabel ? per : perMonth ? "per month" : null;
-  const yearly = perMonth && interval === "annual" && currency && rate ? `Billed yearly — ${money(planTotal(perMonth, "annual"), currency, rate)}` : null;
+  const yearly = perMonth && interval === "annual" && currency ? `Billed yearly — ${money(planTotal(perMonth, "annual"), currency)}` : null;
 
   return (
     <section className={`flex flex-col rounded-3xl border p-6 sm:p-8 ${highlight ? "border-brand-500 bg-brand-50 ring-2 ring-brand-500/20 dark:bg-brand-500/10" : "border-border bg-surface"}`}>
