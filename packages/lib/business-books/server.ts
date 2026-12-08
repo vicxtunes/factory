@@ -24,9 +24,17 @@ type AccountRow = { id: string; name: string; kind: BookAccount["kind"]; opening
 const toAccount = (r: AccountRow): BookAccount => ({ id: r.id, name: r.name, kind: r.kind, openingBalance: Number(r.opening_balance), openingOn: r.opening_on });
 
 export async function bookAccounts(scope: TenantScope): Promise<BookAccount[]> {
-  const { data, error } = await db().from("business_book_accounts").select("id, name, kind, opening_balance, opening_on").eq("tenant_id", scope.tenantId).is("archived_at", null).order("created_at").returns<AccountRow[]>();
-  if (error) fail("list the accounts", error);
-  return data.map(toAccount);
+  const read = () => db().from("business_book_accounts").select("id, name, kind, opening_balance, opening_on").eq("tenant_id", scope.tenantId).is("archived_at", null).order("created_at").returns<AccountRow[]>();
+  const first = await read();
+  if (first.error) fail("list the accounts", first.error);
+  // A business opening its books for the first time gets the standard accounts
+  // (Cash, Bank, Mobile Money); its Aming card shows on its own.
+  if (first.data.length) return first.data.map(toAccount);
+  const { error } = await db().rpc("business_book_setup", { p_tenant: scope.tenantId });
+  if (error) fail("set up the accounts", error);
+  const seeded = await read();
+  if (seeded.error) fail("list the accounts", seeded.error);
+  return seeded.data.map(toAccount);
 }
 
 export async function saveBookAccount(scope: TenantScope, id: string | null, input: AccountInput): Promise<void> {
