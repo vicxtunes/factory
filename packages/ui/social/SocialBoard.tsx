@@ -242,6 +242,8 @@ function PostForm({ post: p, accounts, onDone }: { post: SocialPost | null; acco
 
   const chosen = accounts.filter((a) => picked.includes(a.id));
   const tiktok = chosen.find((a) => a.platform === "tiktok");
+  // Music availability note: TikTok has its own sound; every other page can only carry a song that's mixed into the video.
+  const embedNames = [...new Set(chosen.map((a) => a.platform).filter((pl) => pl !== "tiktok"))].map(platformName);
   const problems = [...new Set(chosen.map((a) => problemFor(a.platform, caption, media)).filter((x): x is string => !!x))];
   const limit = chosen.map((a) => platformOf(a.platform)!.limit).sort((a, b) => a - b)[0];
   const over = limit !== undefined && caption.length > limit;
@@ -334,6 +336,17 @@ function PostForm({ post: p, accounts, onDone }: { post: SocialPost | null; acco
         }}
         onBusy={setBusy}
       />
+      {chosen.length ? (
+        <div className="rounded-xl bg-gray-50 p-3 text-xs leading-relaxed text-muted dark:bg-white/5">
+          <p className="mb-1 font-medium text-gray-700 dark:text-gray-300">Music on each page</p>
+          {tiktok ? <p><span className="font-medium">TikTok</span> — pick a TikTok sound above, or mix a song into the video.</p> : null}
+          {embedNames.length ? (
+            <p>
+              <span className="font-medium">{embedNames.join(", ")}</span> — music plays only when it's mixed into the video (photos become a slideshow). Their own music libraries can't be added from here.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="space-y-3">
         <div className="grid grid-cols-2 rounded-full bg-gray-100 p-1 dark:bg-white/5">
           {[
