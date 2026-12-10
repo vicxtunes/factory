@@ -84,6 +84,8 @@ export const viaSchema = z.discriminatedUnion("as", [
   z.object({ as: z.literal("job"), id: z.uuid() }),
   // Aming staff on an Aming order item: the studio folders attached to it (packages/lib/storage → attachDriveToItem).
   z.object({ as: z.literal("order"), itemId: z.uuid() }),
+  // Aming's own Drive: office staff (/dashboard/drive) and designers (/graphics/drive).
+  z.object({ as: z.literal("aming") }),
   z.object({ as: z.literal("client"), slug: z.string().min(1).max(100) }),
   z.object({ as: z.literal("link"), slug: z.string().min(1).max(100), token: shareTokenSchema }),
   // A client's task opened by its link, without signing in.

@@ -28,6 +28,7 @@ export const GRAPHICS_NAV: GraphicsNavSection[] = [
     label: null,
     items: [
       { href: "/graphics", label: "My orders", barLabel: "Orders", icon: "orders" },
+      { href: "/graphics/drive", label: "Drive", icon: "files" },
       { href: "/chat", label: "Chat", icon: "chat" },
     ],
   },

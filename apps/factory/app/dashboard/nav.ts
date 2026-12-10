@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard/orders", label: "Office Orders", icon: "orders", visible: sees("orders") },
       { href: "/dashboard/order-approvals", label: "Client Orders", icon: "clients", visible: sees("orders") },
+      { href: "/dashboard/drive", label: "Drive", icon: "files", visible: everyone },
     ],
   },
   {

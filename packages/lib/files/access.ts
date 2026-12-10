@@ -15,6 +15,7 @@ import { portalClient, studioAtSlug } from "@repo/lib/studio-portal/server";
 import { driveOfCaller, studios } from "@repo/lib/studios/server";
 import { tasks } from "@repo/lib/tasks/server";
 import { canUse } from "@repo/lib/team/core";
+import { resolveTenantScope } from "@repo/lib/tenancy/server/resolve";
 import { studioScope } from "@repo/lib/studios/core";
 import { reachesFolder } from "@repo/lib/vendors/core";
 import { vendorDrive, vendorJobs, vendors } from "@repo/lib/vendors/server";
@@ -118,6 +119,20 @@ export async function filesCaller(via: Via): Promise<FilesCaller> {
       who: { kind: "member", name: `${name} (Aming)` },
       person: { kind: "guest" },
       studio: { name: studio.name, ownerClientId: studio.ownerClientId },
+    };
+  }
+  if (via.as === "aming") {
+    // Aming's own Drive: every office staff member and designer has all of it.
+    const staff = await getDashboardSession();
+    const name = staff ? (staff.fullName ?? "Staff") : (await getDesignerSession())?.name;
+    if (!name) throw new FileError("Sign in to see Aming's Drive.");
+    return {
+      drive: files,
+      scope: await resolveTenantScope(),
+      access: FULL_ACCESS,
+      who: { kind: "member", name },
+      person: { kind: "owner" },
+      studio: { name: "Aming", ownerClientId: "" },
     };
   }
   if (via.as === "studio") {
