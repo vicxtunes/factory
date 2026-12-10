@@ -137,6 +137,7 @@ const ICONS = {
   list: "M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z",
   folderPlus: "M12 10.5v6m3-3H9m4.06-7.19-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z",
   upload: "M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5",
+  download: "M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3",
   chevron: "m8.25 4.5 7.5 7.5-7.5 7.5",
   back: "M15.75 19.5 8.25 12l7.5-7.5",
   plus: "M12 4.5v15m7.5-7.5h-15",
@@ -661,6 +662,16 @@ export function FileBrowser({
       await saveAsZips(res.data, zipName, status);
     });
   }
+  // "Download all": originals of everything here, in one zip in a folder; at the top, a zip per folder and one for the loose files.
+  const stored = listing.folders.filter((f) => !f.business);
+  // An order's attached folders (via "order") may always be downloaded, though its top isn't a folder of its own.
+  const canDownloadAll = !listing.folder?.business && (rights.download || (!here && via.as === "order")) && (stored.length > 0 || listing.files.length > 0);
+  function downloadAll() {
+    const name = listing.folder?.name ?? topLabel;
+    if (here) return zip({ folderId: here }, name, "original");
+    for (const f of stored) zip({ folderId: f.id }, f.name, "original");
+    if (listing.files.length) zip({ fileIds: listing.files.map((f) => f.id) }, name, "original");
+  }
   /** "Download as zip" for files you may download (not the Business folders, which aren't stored files). */
   const zipMenu = (pick: { fileIds: string[] } | { folderId: string }, name: string, what: string): ContextEntry[] =>
     rights.download && !listing.folder?.business
@@ -1142,6 +1153,12 @@ export function FileBrowser({
           })}
         </nav>
         <div className="flex flex-wrap items-center gap-2">
+          {canDownloadAll ? (
+            <Button variant="secondary" className="min-h-10" onClick={downloadAll}>
+              <Icon d={ICONS.download} />
+              Download all
+            </Button>
+          ) : null}
           {listing.folder && shareable(listing.folder) ? (
             <Button variant="secondary" className="min-h-10" onClick={() => setSharingFolder(listing.folder)}>
               <Icon d={ICONS.people} />
@@ -1620,7 +1637,7 @@ export function FileBrowser({
         {rights.add ? " · drop files anywhere to upload" : ""}
       </p>
       {/* On a phone, adding is the + button's. */}
-      {listing.folder && shareable(listing.folder) || canNewFolder || rights.add ? (
+      {listing.folder && shareable(listing.folder) || canNewFolder || rights.add || canDownloadAll ? (
         <button
           type="button"
           aria-label="Add or share"
@@ -1644,6 +1661,12 @@ export function FileBrowser({
               <Button variant="secondary" className="min-h-12 justify-start" onClick={() => (setAdding(false), newFolder())}>
                 <Icon d={ICONS.folderPlus} className="h-5 w-5" />
                 {bizNew ?? "New folder"}
+              </Button>
+            ) : null}
+            {canDownloadAll ? (
+              <Button variant="secondary" className="min-h-12 justify-start" onClick={() => (setAdding(false), downloadAll())}>
+                <Icon d={ICONS.download} className="h-5 w-5" />
+                Download all
               </Button>
             ) : null}
             {listing.folder && shareable(listing.folder) ? (

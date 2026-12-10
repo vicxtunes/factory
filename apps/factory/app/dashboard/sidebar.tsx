@@ -11,6 +11,7 @@ import {
   AccountsIcon,
   ClientsIcon,
   DashboardIcon,
+  FilesIcon,
   OrdersIcon,
   PaymentIcon,
   ProductionIcon,
@@ -19,7 +20,7 @@ import {
   MarketingIcon,
 } from "@repo/ui/icons";
 
-import { CHAT, HOME, isCurrent, navFor, type NavGroup, type NavViewer } from "./nav";
+import { CHAT, DRIVE, HOME, isCurrent, navFor, type NavGroup, type NavViewer } from "./nav";
 
 const GROUP_ICONS: Record<NavGroup["id"], typeof DashboardIcon> = {
   orders: OrdersIcon,
@@ -68,6 +69,7 @@ export function DashboardSidebar({ viewer }: { viewer: NavViewer }) {
 
   const homeActive = isCurrent(pathname, HOME);
   const chatActive = isCurrent(pathname, CHAT);
+  const driveActive = isCurrent(pathname, DRIVE);
 
   return (
     <aside
@@ -100,6 +102,17 @@ export function DashboardSidebar({ viewer }: { viewer: NavViewer }) {
             >
               <ChatIcon className={`h-5 w-5 ${chatActive ? "menu-item-icon-active" : "menu-item-icon-inactive"}`} />
               <span className="sidebar-label">{CHAT.label}</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              href={DRIVE.href}
+              aria-current={driveActive ? "page" : undefined}
+              data-tip={DRIVE.label}
+              className={`menu-item ${driveActive ? "menu-item-active" : "menu-item-inactive"}`}
+            >
+              <FilesIcon className={`h-5 w-5 ${driveActive ? "menu-item-icon-active" : "menu-item-icon-inactive"}`} />
+              <span className="sidebar-label">{DRIVE.label}</span>
             </Link>
           </li>
           {groups.map((g) => (

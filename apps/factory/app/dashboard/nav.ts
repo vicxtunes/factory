@@ -47,6 +47,9 @@ export const HOME: NavItem = { href: "/dashboard", label: "Dashboard", icon: "da
 /** Used all day, so it sits right under Dashboard rather than in a group. */
 export const CHAT: NavItem = { href: "/chat", label: "Chat", icon: "chat", visible: everyone };
 
+/** Aming's own Drive: every staff member's, so it stands on its own like Chat. */
+export const DRIVE: NavItem = { href: "/dashboard/drive", label: "Drive", icon: "files", visible: everyone };
+
 export const NAV_GROUPS: NavGroup[] = [
   {
     // The two halves of one order lifecycle: a client-portal order sits in
@@ -58,7 +61,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard/orders", label: "Office Orders", icon: "orders", visible: sees("orders") },
       { href: "/dashboard/order-approvals", label: "Client Orders", icon: "clients", visible: sees("orders") },
-      { href: "/dashboard/drive", label: "Drive", icon: "files", visible: everyone },
     ],
   },
   {

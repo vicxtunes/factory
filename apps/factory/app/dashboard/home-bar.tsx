@@ -3,7 +3,7 @@
 import { HomeBar, type HomeBarLink } from "@repo/ui/HomeBar";
 
 import { signOut } from "./actions";
-import { CHAT, HOME, navFor, type NavViewer } from "./nav";
+import { CHAT, DRIVE, HOME, navFor, type NavViewer } from "./nav";
 import { can } from "@repo/lib/staff-access/core";
 
 // Staff dashboard on phones. Primary tabs are the daily loop: the overview,
@@ -25,11 +25,14 @@ export function DashboardHomeBar({ viewer }: { viewer: NavViewer }) {
   ];
 
   const onBar = new Set(tabs.map((t) => t.href));
-  const more: HomeBarLink[] = navFor(viewer).flatMap((group) =>
+  const more: HomeBarLink[] = [
+    { href: DRIVE.href, label: DRIVE.label, icon: DRIVE.icon },
+    ...navFor(viewer).flatMap((group) =>
     group.items
       .filter((item) => !onBar.has(item.href))
       .map((item) => ({ href: item.href, label: item.label, icon: item.icon, exact: item.exact, section: group.label })),
-  );
+    ),
+  ];
 
   return <HomeBar tabs={tabs} more={more} logout={signOut} afterLogout="/dashboard/login" hideFrom="lg" />;
 }
