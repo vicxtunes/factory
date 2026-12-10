@@ -10,6 +10,7 @@ import { SectionLabel } from "@repo/ui/SectionLabel";
 import type { DesignerPublic, OrderItemWithOrder } from "@repo/lib/types";
 
 import { CancelOrderButton } from "@repo/ui/order/CancelOrder";
+import { OrderItemDrive } from "@repo/ui/files/OrderItemDrive";
 import { cancelOrder, routeApprovedOrder } from "./actions";
 import { AgreedPrices, OrderConfirmation } from "./order-confirmation";
 import { useCurrencySymbol } from "@repo/lib/currency/CurrencySymbolProvider";
@@ -197,6 +198,7 @@ function OrderDetails({ order, items, costs, driveLinks }: { order: OrderGroup["
                     ) : (
                       <span className="text-[var(--rush)]">None</span>
                     )}
+                    {driveLinks[item.id] ? <OrderItemDrive itemId={item.id} /> : null}
                   </td>
                   {costs ? <CostCell item={item} cost={costs[item.id]} symbol={symbol} /> : null}
                 </tr>
